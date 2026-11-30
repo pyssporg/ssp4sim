@@ -108,8 +108,9 @@ therefore blocks only the tests whose cones reach it.
 - CMake presets (`CMakePresets.json`) expect vcpkg; see
   [vcpkg.md](../vcpkg.md) for setup.
 - Common optional build flags: `SSP4SIM_BUILD_TEST`,
-  `SSP4SIM_BUILD_PYTHON_API`, `SSP4SIM_BUILD_SERVER`, and
-  `SSP4SIM_LOG_HOT_PATH`.
+  `SSP4SIM_BUILD_PYTHON_API`, `SSP4SIM_LOG_HOT_PATH`, and
+  `SSP4SIM_HOT_PATH_CHECKS` (default `ON`); `SSP4SIM_PY_LIMITED_API` sets the
+  `abi3` floor (default `0x03090000`).
 - Use the repo-local `venv` for Python commands when it exists. Prefer
   `. venv/bin/activate && <command>` or `venv/bin/python <command>` over the
   system Python for workflow scripts and pytest.

@@ -58,15 +58,20 @@ sim.init()
 sim.simulate()
 ```
 
+Or start a one-off daemon-backed GUI run:
+
+```bash
+ssp4sim-gui --run ./resources/embrace/embrace.json
+```
+
 `Simulator` also exposes `start()`, `pause()`, `resume()`, `reset()`, `stop()`,
-`set_speed()`, `set_override()`, `clear_override()`, `snapshot()`, `restore()`,
-`info()`, and `wait()`; `start()` blocks until the run is running or terminal,
-and `simulate()` remains `start()` followed by `wait()`. `info()` is the sole
-read-back and returns one coherent `state`/`sim_time_ns`/`speed` reading.
-Overrides apply `y = k*x + m` to an input or output side and accept optional
-`at` scheduling. The daemon adds `list_overrides`; the same lifecycle and speed
-control is available through the C API (see
-[Usage](docs/usage.md#runtime-control)).
+`set_speed()`, `snapshot()`, `restore()`, `info()`, and `wait()`; `start()`
+blocks until the run is running or terminal, and `simulate()` remains `start()`
+followed by `wait()`. `info()` is the sole read-back and returns one coherent
+`state`/`sim_time_ns`/`speed` reading. Overrides (`y = k*x + m`, with optional
+`at` scheduling) are exposed by the C++ `Simulator` and the daemon
+(`list_overrides`), not by the Python `Simulator`; the C API carries lifecycle
+and speed control (see [Usage](docs/usage.md#runtime-control)).
 
 ## Tests And Lint
 

@@ -27,6 +27,11 @@ the startup pace and can be changed at runtime with `set_speed()`.
 
 ## Expected JSON Shape
 
+The example below is an override example, not the defaults: it enables SQLite
+recording (`sqlite.enable` defaults to `false`), records CSV every 0.25 s
+(default `0.0`), runs parallel Jacobi (default serial), and sets `info`
+terminal/file logging (defaults `debug`/`disable`).
+
 ```json
 {
   "simulation": {

@@ -114,10 +114,9 @@ much faster. Disable it for a build tree with `-DCCACHE=OFF`:
 cmake --preset=vcpkg -DCCACHE=OFF
 ```
 
-The cache lives in `~/.cache/ccache` (or wherever `CCACHE_DIR` points). Inside
-the container helpers the cache uses the container's throwaway home, so each
-container starts cold; ccache still speeds up repeated builds within a single
-container session. The host cache and the container never share storage.
+The cache lives in `~/.cache/ccache` (or wherever `CCACHE_DIR` points). The
+container helpers mount the host store, so container and CI builds start warm
+and share the host cache.
 
 ## Custom Build Directory
 
@@ -173,14 +172,7 @@ More test-suite detail is in [tests/README.md](../tests/README.md).
 
 ## Control Daemon
 
-`ssp4simd` is built by default. The CMake option is
-`SSP4SIM_BUILD_SERVER` (`ON` by default); disable it for a smaller build:
-
-```bash
-cmake --preset=vcpkg -DSSP4SIM_BUILD_SERVER=OFF
-cmake --build build
-```
-
+`ssp4simd` is always built on POSIX/Linux; there is no option to disable it.
 The build output is
 `./build/src/public/ssp4sim_server/ssp4simd`. Run it with a config file and a
 Unix domain socket path (both required):
@@ -199,7 +191,7 @@ The CLI, NDJSON protocol, and client example are in
 
 Use the same Python version for CMake and `pip`. The Python API requires a
 Release build. The package version is the static `version` in
-`src/public/python_api/pyproject.toml` (currently `0.3.5`; it is not derived from
+`src/public/python_api/pyproject.toml` (currently `0.3.6`; it is not derived from
 Git tags), and the native module targets the CPython Limited API
 (`Py_LIMITED_API=0x03090000`) to produce an `abi3` extension.
 

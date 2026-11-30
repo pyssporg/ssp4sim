@@ -44,9 +44,17 @@ CMake:
 
 ```bash
 pip install -e src/public/ssp4sim_gui
+ssp4sim-gui --run ./resources/embrace/embrace.json   # private daemon, one run
 ssp4sim-gui --daemon-socket /tmp/ssp4sim.sock --results-dir ./wd
 ssp4sim-gui --offline --results-dir ./wd        # existing results only
 ```
+
+`--run` spawns a private `ssp4simd` and stops it on exit; `--daemon-socket`
+defaults to `$SSP4SIM_SOCKET`, and the GUI runs offline automatically when
+neither it nor `--offline` is given. `--results-dir` is repeatable and defaults
+to the current working directory; `.csv`, `.sqlite`, and `.db` artifacts are
+accepted. The server binds `127.0.0.1:8765`; `--host` changes the address and a
+non-loopback bind requires `--allow-remote` (there is no authentication).
 
 See [GUI](gui.md) for the architecture, live-data caveats, security, and tests.
 
@@ -280,7 +288,7 @@ sim.start()  # returns when running or terminal
 sim.pause()
 sim.set_speed(0.5)
 sim.resume()
-print(sim.info())  # full RunInfo: state, sim_time_ns, speed, session_id, artifacts
+print(sim.info())  # dict: state, sim_time_ns, speed
 print(sim.wait())  # "completed" or "stopped"; raises on failure
 ```
 
@@ -320,7 +328,7 @@ if (ssp4sim_simulator_core_create("./config.json", &core) == SSP4SIM_STATUS_OK) 
 
 `ssp4simd` is a local frontend that drives the simulation runtime
 (`Simulator`) directly over a Unix domain socket; external clients use the
-C and Python APIs. It is built by default; see
+C and Python APIs. It is always built; see
 [Build From Source](build_from_source.md#control-daemon).
 
 ```bash

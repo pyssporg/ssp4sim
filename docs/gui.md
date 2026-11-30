@@ -32,9 +32,9 @@ browser ──HTTP + SSE──> ssp4sim_gui (FastAPI, 127.0.0.1)
 - **Swapping engines** means writing another `EngineBackend`. The result readers,
   HTTP API, and frontend do not change.
 
-The daemon is currently on the `external_control` branch; its protocol is
-newline-delimited JSON over an `AF_UNIX` stream (see that branch's
-`docs/usage.md`). Build it with `SSP4SIM_BUILD_SERVER=ON`.
+The daemon ships on `main` and is built by default; its protocol is
+newline-delimited JSON over an `AF_UNIX` stream (see
+[Control Daemon](usage.md#control-daemon)).
 
 ## Install And Run
 
@@ -65,14 +65,27 @@ browser launch. `--config ./resources/embrace/embrace.json` additionally adds th
 config-relative working directory to the result roots and shows the configured
 start/stop/timestep.
 
+For a one-off run, the GUI can own the daemon:
+
+```bash
+ssp4sim-gui --run ./resources/embrace/embrace.json
+```
+
 View existing artifacts without a daemon:
 
 ```bash
 ssp4sim-gui --offline --results-dir ./wd
 ```
 
-`--results-dir` is repeatable. Every path the GUI opens must resolve inside one
-of these roots.
+`--results-dir` is repeatable and defaults to the current working directory; the
+store accepts `.csv`, `.sqlite`, and `.db` artifacts. Every path the GUI opens
+must resolve inside one of these roots.
+
+`--daemon-socket` defaults to `$SSP4SIM_SOCKET`; with neither `--offline` nor a
+daemon socket the GUI starts offline automatically. The server binds to
+`127.0.0.1:8765`; `--host` changes the bind address, and a non-loopback address
+is refused unless `--allow-remote` is given because the GUI has no
+authentication.
 
 ## What The UI Does
 
@@ -176,7 +189,8 @@ runs apart.
 - The daemon socket is owner-only (`0600`) and local.
 - Result paths are confined to the configured roots after canonicalisation.
 - Commands are whitelisted to `start`, `pause`, `resume`, `stop`, `reset`,
-  `set_speed`, `state`, and `shutdown`.
+  `set_speed`, `set_override`, `clear_override`, `list_overrides`, `state`, and
+  `shutdown`.
 
 ## Tests
 
@@ -193,7 +207,14 @@ package (or its dependencies) to run them.
 - Configuration and parameters are startup-only; the daemon has no set-parameter
   command. Edit the JSON and `reset`, or restart the daemon.
 - There is no single-step command over the daemon.
-- The GUI does not spawn `ssp4simd`; start it separately.
+- Three run modes: `--run CONFIG` spawns a private `ssp4simd`, auto-starts the
+  run, and shuts it down on exit (it cannot be combined with `--daemon-socket`,
+  and `--config` may only repeat the same file); `--daemon-socket PATH` attaches
+  to a running daemon; with neither, the GUI is view-only. The daemon executable
+  is `--daemon PATH`, else `$SSP4SIM_DAEMON`, else `ssp4simd` on `PATH`, else
+  the in-tree build path `build/src/public/ssp4sim_server/ssp4simd`; the
+  private daemon runs in CONFIG's directory so config-relative `working_dir`/CSV
+  roots match the GUI result roots.
 - One active simulation per daemon.
 - The Values table applies overrides viewer-side only; the daemon commands are
   available but the frontend does not send them yet.

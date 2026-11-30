@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- GUI one-off launcher: `ssp4sim-gui --run CONFIG` spawns a private `ssp4simd`
+  for that config, auto-starts the run, and stops the daemon on exit. The
+  daemon binary is `--daemon PATH`, else `$SSP4SIM_DAEMON`, else `ssp4simd` on
+  `PATH`, else the in-tree build path.
 - Variable overrides (`REQ-016`, `REQ-017`): C++
   `Simulator::set_override`/`clear_override` apply `y = k*x + m` to the
   configured `input` or `output` side of a Real, Integer, or Boolean variable
@@ -61,6 +65,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `ssp4simd` is always built; the `SSP4SIM_BUILD_SERVER` option is removed
+  (the daemon is POSIX/Linux-only).
 - Run-control posting now lives in `Simulator`; `SimulationRuntime` only
   consumes and applies actions. `Simulator::rebuild`/`RebuildResult` moved to
   the internal `detail::RebuildAccess`, and `SimulatorCore::step`/`advance_to`

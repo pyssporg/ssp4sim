@@ -6,20 +6,27 @@ import argparse
 import ipaddress
 import json
 import os
+import shutil
+import subprocess
 import sys
+import tempfile
 import threading
 import time
 import webbrowser
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
-from .app import create_app
+from .backends.base import BackendError
 from .backends.daemon import DaemonBackend
 from .backends.offline import OfflineBackend
 from .results.store import ResultStore
 
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
+DAEMON_CONNECT_TIMEOUT = 30.0
+DAEMON_START_TIMEOUT = 120.0
+_DAEMON_POLL_INTERVAL = 0.1
+_DAEMON_STOP_TIMEOUT = 5.0
 
 
 def _is_loopback(host: str) -> bool:
@@ -68,6 +75,97 @@ def _config_roots(config: Path, simulation: Dict[str, Any]) -> List[Path]:
     return roots
 
 
+def _in_tree_daemon() -> Optional[str]:
+    # Editable/source runs: the package lives at src/public/ssp4sim_gui/ssp4sim_gui.
+    candidate = (
+        Path(__file__).resolve().parents[4]
+        / "build/src/public/ssp4sim_server/ssp4simd"
+    )
+    return str(candidate) if candidate.is_file() else None
+
+
+def resolve_daemon(explicit: Optional[Path]) -> Optional[str]:
+    """Resolve the daemon executable: explicit, env var, PATH, in-tree build."""
+
+    if explicit is not None:
+        return str(explicit)
+    configured = os.environ.get("SSP4SIM_DAEMON")
+    if configured:
+        return configured
+    found = shutil.which("ssp4simd")
+    if found:
+        return found
+    return _in_tree_daemon()
+
+
+def _spawn_daemon(daemon: str, config: Path) -> Tuple[subprocess.Popen, Path]:
+    socket_dir = Path(tempfile.mkdtemp(prefix="ssp4sim-gui-"))
+    socket_dir.mkdir(parents=True, exist_ok=True)
+    socket_path = socket_dir / "daemon.sock"
+    try:
+        process = subprocess.Popen(
+            [daemon, "--config", str(config), "--socket", str(socket_path)],
+            cwd=str(config.parent),
+        )
+    except BaseException:
+        shutil.rmtree(socket_dir, ignore_errors=True)
+        raise
+    return process, socket_dir
+
+
+def _auto_start(
+    backend: DaemonBackend,
+    *,
+    connect_timeout: Optional[float] = None,
+    start_timeout: Optional[float] = None,
+) -> None:
+    """Wait for the spawned daemon, then start the configured simulation."""
+
+    if connect_timeout is None:
+        connect_timeout = DAEMON_CONNECT_TIMEOUT
+    if start_timeout is None:
+        start_timeout = DAEMON_START_TIMEOUT
+    deadline = time.monotonic() + connect_timeout
+    while time.monotonic() < deadline:
+        if backend.status()["connected"]:
+            break
+        time.sleep(_DAEMON_POLL_INTERVAL)
+    else:
+        print(
+            "ssp4sim-gui: daemon did not become ready before the start timeout; "
+            "start it from the GUI once it connects.",
+            file=sys.stderr,
+        )
+        return
+
+    try:
+        backend.send({"cmd": "start"}, timeout=start_timeout)
+    except BackendError as exc:
+        print(
+            f"ssp4sim-gui: automatic start failed: {exc.message}",
+            file=sys.stderr,
+        )
+
+
+def _stop_daemon(process: Optional[subprocess.Popen]) -> None:
+    if process is None:
+        return
+    process.terminate()
+    try:
+        process.wait(timeout=_DAEMON_STOP_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait(timeout=_DAEMON_STOP_TIMEOUT)
+
+
+def create_app(*args: Any, **kwargs: Any) -> Any:
+    """Import the FastAPI app lazily so the launcher imports without web deps."""
+
+    from .app import create_app as factory
+
+    return factory(*args, **kwargs)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="ssp4sim-gui",
@@ -76,7 +174,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--daemon-socket",
         type=Path,
-        default=Path(os.environ["SSP4SIM_SOCKET"]) if os.environ.get("SSP4SIM_SOCKET") else None,
+        default=None,
         help="AF_UNIX socket of ssp4simd (default: $SSP4SIM_SOCKET)",
     )
     parser.add_argument(
@@ -90,6 +188,18 @@ def build_parser() -> argparse.ArgumentParser:
         "--config",
         type=Path,
         help="simulation JSON config, used to pre-fill result directories and run settings",
+    )
+    parser.add_argument(
+        "--run",
+        type=Path,
+        metavar="CONFIG",
+        help="spawn a private ssp4simd for this config, start it, and stop it on exit",
+    )
+    parser.add_argument(
+        "--daemon",
+        type=Path,
+        metavar="PATH",
+        help="ssp4simd executable to spawn with --run (default: $SSP4SIM_DAEMON, PATH, or in-tree build)",
     )
     parser.add_argument("--host", default=DEFAULT_HOST, help="bind address (default 127.0.0.1)")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="bind port (default 8765)")
@@ -118,11 +228,44 @@ def main(argv: Optional[List[str]] = None) -> None:
         )
         raise SystemExit(2)
 
+    if args.run is None and args.daemon_socket is None:
+        configured_socket = os.environ.get("SSP4SIM_SOCKET")
+        if configured_socket:
+            args.daemon_socket = Path(configured_socket)
+
+    if args.run is not None and args.daemon_socket is not None:
+        print(
+            "ssp4sim-gui: --run manages its own daemon socket; "
+            "do not combine it with --daemon-socket.",
+            file=sys.stderr,
+        )
+        raise SystemExit(2)
+
+    config = args.config
+    daemon: Optional[str] = None
+    if args.run is not None:
+        config = args.run.resolve()
+        if args.config is not None and args.config.resolve() != config:
+            print(
+                "ssp4sim-gui: --config and --run name different files; "
+                "use --run alone to select the config.",
+                file=sys.stderr,
+            )
+            raise SystemExit(2)
+        daemon = resolve_daemon(args.daemon)
+        if daemon is None:
+            print(
+                "ssp4sim-gui: cannot find ssp4simd; pass --daemon, set "
+                "SSP4SIM_DAEMON, or put ssp4simd on PATH.",
+                file=sys.stderr,
+            )
+            raise SystemExit(2)
+
     simulation: Dict[str, Any] = {}
     roots: List[Path] = list(args.results_dir)
-    if args.config:
-        simulation = _read_simulation(args.config)
-        roots.extend(_config_roots(args.config, simulation))
+    if config:
+        simulation = _read_simulation(config)
+        roots.extend(_config_roots(config, simulation))
     if not roots:
         roots = [Path.cwd()]
 
@@ -136,7 +279,20 @@ def main(argv: Optional[List[str]] = None) -> None:
 
     store = ResultStore(unique_roots)
 
-    if args.offline or args.daemon_socket is None:
+    daemon_process: Optional[subprocess.Popen] = None
+    socket_dir: Optional[Path] = None
+
+    if args.run is not None:
+        try:
+            daemon_process, socket_dir = _spawn_daemon(daemon, config)
+        except OSError as exc:
+            print(f"ssp4sim-gui: cannot start {daemon}: {exc}", file=sys.stderr)
+            raise SystemExit(2)
+        backend = DaemonBackend(str(socket_dir / "daemon.sock"))
+        threading.Thread(
+            target=_auto_start, args=(backend,), daemon=True
+        ).start()
+    elif args.offline or args.daemon_socket is None:
         detail = "started with --offline" if args.offline else "no --daemon-socket; control disabled"
         backend = OfflineBackend(detail=detail)
     else:
@@ -146,7 +302,7 @@ def main(argv: Optional[List[str]] = None) -> None:
         backend,
         store,
         simulation=simulation,
-        config_path=str(args.config) if args.config else None,
+        config_path=str(config) if config else None,
     )
 
     url = f"http://{args.host}:{args.port}/"
@@ -165,6 +321,9 @@ def main(argv: Optional[List[str]] = None) -> None:
         pass
     finally:
         backend.close()
+        _stop_daemon(daemon_process)
+        if socket_dir is not None:
+            shutil.rmtree(socket_dir, ignore_errors=True)
 
 
 if __name__ == "__main__":
