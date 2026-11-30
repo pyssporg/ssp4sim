@@ -57,13 +57,13 @@ namespace ssp4sim
     };
 
     /// Initialization strategy, parsed from `simulation.initialization.*`.
-    /// `method` names a registered strategy (`independent` is the historical
-    /// default; `dependency` orders by the connection graph and iterates
-    /// cycles). The strategy factory validates the name. `iterations` bounds
-    /// cycle iteration for strategies that use it.
+    /// `method` names a registered strategy (`dependency` is the default and
+    /// orders by the connection graph, iterating cycles; `independent` keeps
+    /// the historical per-FMU behavior). The strategy factory validates the
+    /// name. `iterations` bounds cycle iteration for strategies that use it.
     struct InitializationOptions
     {
-        std::string method = "independent"; // registered strategy name
+        std::string method = "dependency"; // registered strategy name
         int iterations = 100;
 
         static InitializationOptions from_json(const nlohmann::json &data);

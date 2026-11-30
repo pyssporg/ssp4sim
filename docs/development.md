@@ -123,7 +123,7 @@ defaults for keys read from `utils::Config`.
 ## Initialization Strategies
 
 Initialization is a strategy selected by `simulation.initialization.method`
-(`independent` default, `dependency`). The controlled interface is
+(`dependency` default, `independent` opt-out). The controlled interface is
 `src/lib/include/pre/initialization/initialization_strategy.hpp`:
 `InitializationStrategy::initialize(InitializationContext&)` receives the built
 `SimulationGraph`, the `SharedConfig`, and the executor root
@@ -143,8 +143,8 @@ reload-and-retry):
    [Configuration](configuration.md#simulationinitialization).
 
 Strategies coexist in one binary and are constructed only when selected.
-Keep `independent` byte-identical unless a deliberate default change is
-reviewed; new strategies ship opt-in.
+Keep `independent` byte-identical so it remains the historical comparison path;
+new strategies ship opt-in unless a deliberate default change is reviewed.
 
 ## Executor Stacks And The Single-Resolver Rule
 

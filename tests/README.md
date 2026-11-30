@@ -178,15 +178,15 @@ locale state before a later Hopsan FMU loads.
 The four initialization fixtures (`signal_init_chain`, `signal_init_chain_guard`,
 `signal_init_loop`, `signal_init_loop_guard`) only initialize correctly when
 connected inputs are fed from committed upstream outputs and cycles are iterated.
-The reference sweep opts them into the opt-in `simulation.initialization.method`
-= `dependency` mode; the engine default stays `independent`. There are no
+`simulation.initialization.method=dependency` is the engine default, so the
+reference sweep runs them without per-fixture configuration. There are no
 `xfail` markers left for them, and `test_dependency_initialization.py` pins the
-start-time frontier values. With the default `independent` mode the guard
-fixtures still fail: each FMU exits initialization with its own start values,
-so `guard.u` and `div.u` remain `0.0` and the FMUs reject initialization. The
-reference fixture notes record that independent-mode behavior; the stored
-comparison artifacts are independent-mode evidence and were not regenerated.
-See `resources/reference_ssp/models/ssp/signal_init_loop_guard/FIXTURE.md` and
+start-time frontier values. The same file also pins the opt-out contract: with
+`initialization_method="independent"` the guard fixtures still fail because each
+FMU exits initialization with its own start values, so `guard.u` and `div.u`
+remain `0.0` and the FMUs reject initialization. The stored comparison artifacts
+are independent-mode evidence and were not regenerated. See
+`resources/reference_ssp/models/ssp/signal_init_loop_guard/FIXTURE.md` and
 [`docs/configuration.md`](../docs/configuration.md#simulationinitialization).
 
 The Python tests import `pyssp4sim` from `build/src/public/python_api` when that
@@ -228,7 +228,7 @@ bindings, `.ssv + .ssm` mappings, and representative mapped fixtures with
 multiple value types, including the hierarchical `dcmotor` fixture.
 
 All recorded regression fixtures are resolved, including the initialization
-guards under opt-in dependency-ordered initialization (see above). See
+guards under the default dependency-ordered initialization (see above). See
 [regressions](../docs/breakdown/04-verification/regressions.md) for history.
 
 `test_smoke_simulator.cpp` also covers the FMU-archive extraction lifecycle from

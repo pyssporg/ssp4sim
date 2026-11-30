@@ -13,7 +13,7 @@ namespace ssp4sim::pre
 {
     namespace
     {
-        /// Historical default: initialize every model in isolation.
+        /// Historical behavior: initialize every model in isolation.
         class IndependentInitialization final : public InitializationStrategy
         {
         public:

@@ -99,6 +99,11 @@ namespace ssp4sim::signal
 
         void stop_recording();
 
+        /// Drop events queued before recording starts, e.g. initialization
+        /// publishes that belong before a loaded snapshot's restored time.
+        /// Must be called while the recorder is not running.
+        void discard_pending();
+
         void loop();
 
         static void new_event(void *context, NewDataEvent event);

@@ -36,7 +36,7 @@ namespace ssp4sim
         utils::Config cfg(data);
         InitializationOptions o;
         o.method = cfg.getOr("simulation.initialization.method",
-                             std::string("independent"));
+                             std::string("dependency"));
         o.iterations = cfg.getOr("simulation.initialization.iterations", 100);
         if (o.iterations < 1)
         {

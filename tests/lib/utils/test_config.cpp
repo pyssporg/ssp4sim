@@ -144,7 +144,7 @@ TEST_CASE("Config tests", "[config]")
 }
 
 // ---------------------------------------------------------------------------
-// Description: Initialization strategy parsing: default, opted-in dependency
+// Description: Initialization strategy parsing: default dependency, explicit
 //              method with iteration bound, and arbitrary method preservation.
 // Rationale:   The factory is the single source of truth for valid methods;
 //              config parsing only carries the selected name through.
@@ -164,23 +164,23 @@ TEST_CASE("Initialization config parsing", "[config][initialization]")
                extra + "}}";
     };
 
-    SECTION("Default is independent with 100 iterations")
+    SECTION("Default is dependency with 100 iterations")
     {
         const auto config =
             ssp4sim::SharedConfig::from_string(make_json(""));
-        REQUIRE(config.initialization.method == "independent");
+        REQUIRE(config.initialization.method == "dependency");
         REQUIRE(config.initialization.iterations == 100);
     }
 
-    SECTION("Dependency method and iterations are parsed")
+    SECTION("Independent method and iterations are parsed")
     {
         const auto config = ssp4sim::SharedConfig::from_string(
             make_json(R"(,
                 "initialization": {
-                    "method": "dependency",
+                    "method": "independent",
                     "iterations": 25
                 })"));
-        REQUIRE(config.initialization.method == "dependency");
+        REQUIRE(config.initialization.method == "independent");
         REQUIRE(config.initialization.iterations == 25);
     }
 

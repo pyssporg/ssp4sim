@@ -139,6 +139,23 @@ namespace ssp4sim::signal
         }
     }
 
+    void DataRecorder::discard_pending()
+    {
+        if (running.load(std::memory_order_acquire))
+        {
+            return;
+        }
+
+        NewDataEvent discarded;
+        while (event_queue.try_pop(discarded))
+        {
+            if (discarded.recorder_storage_index < storage_buffers.size())
+            {
+                storage_buffers[discarded.recorder_storage_index].pop();
+            }
+        }
+    }
+
     // callback from storage
     void DataRecorder::new_event(void *context, NewDataEvent new_event)
     {

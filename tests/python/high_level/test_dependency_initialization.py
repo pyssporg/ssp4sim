@@ -51,3 +51,21 @@ def test_dependency_initialization_frontier(fixture: str, tmp_path: Path) -> Non
     else:
         assert row["gain.y"] == pytest.approx(10.0, abs=1e-6)
         assert row["add.y"] == pytest.approx(10.0, abs=1e-6)
+
+
+@pytest.mark.parametrize(
+    ("fixture", "message"),
+    [
+        ("signal_init_chain_guard", "exit_initialization_mode failed for guard"),
+        ("signal_init_loop_guard", "exit_initialization_mode failed for div"),
+    ],
+)
+def test_independent_initialization_guard_fixtures_fail(
+    fixture: str, message: str, tmp_path: Path
+) -> None:
+    """Independent init leaves guard inputs at default zero and the FMU rejects init."""
+    ssp_root = find_runnable_ssp(REFERENCE_SSP_ROOT / fixture)
+    assert ssp_root is not None, f"No runnable SSP found for {fixture}"
+
+    with pytest.raises(RuntimeError, match=message):
+        run_reference_ssp(ssp_root, tmp_path, initialization_method="independent")

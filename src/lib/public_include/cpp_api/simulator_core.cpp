@@ -454,6 +454,13 @@ namespace ssp4sim
         context.fingerprint = &p->ensure_ssp_fingerprint();
 
         snapshot::load(context, path);
+
+        // Initialization may have queued frontier samples before the restored
+        // time; they must not appear in the resumed run's recording.
+        if (p->recorder)
+        {
+            p->recorder->discard_pending();
+        }
     }
 
     void SimulatorCore::finish()
