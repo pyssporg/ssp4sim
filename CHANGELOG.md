@@ -10,9 +10,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - GUI one-off launcher: `ssp4sim-gui --run CONFIG` spawns a private `ssp4simd`
-  for that config, auto-starts the run, and stops the daemon on exit. The
-  daemon binary is `--daemon PATH`, else `$SSP4SIM_DAEMON`, else `ssp4simd` on
-  `PATH`, else the in-tree build path.
+  for that config, leaves the run `initialized` for the GUI Start button, and
+  stops the daemon on exit. The daemon binary is `--daemon PATH`, else
+  `$SSP4SIM_DAEMON`, else `ssp4simd` on `PATH`, else the in-tree build path. The
+  spawned daemon inherits the GUI's working directory so cwd-relative config
+  paths resolve normally. The speed readout shows `unlimited` for the engine
+  default speed `0` instead of `1`.
 - Variable overrides (`REQ-016`, `REQ-017`): C++
   `Simulator::set_override`/`clear_override` apply `y = k*x + m` to the
   configured `input` or `output` side of a Real, Integer, or Boolean variable

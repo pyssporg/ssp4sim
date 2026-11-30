@@ -11,7 +11,6 @@ import types
 import pytest
 
 from ssp4sim_gui import cli
-from ssp4sim_gui.backends.base import BackendError
 
 
 @pytest.fixture(autouse=True)
@@ -20,11 +19,19 @@ def _clean_daemon_env(monkeypatch):
     monkeypatch.delenv("SSP4SIM_DAEMON", raising=False)
 
 
+def _fake_app(*args, **kwargs):
+    return types.SimpleNamespace(add_event_handler=lambda *a, **k: None)
+
+
 class FakeProcess:
     def __init__(self):
         self.terminated = False
         self.killed = False
         self.waits = []
+        self.returncode = None
+
+    def poll(self):
+        return self.returncode
 
     def terminate(self):
         self.terminated = True
@@ -55,11 +62,6 @@ class FakeBackend:
 
     def close(self):
         self.closed = True
-
-
-class FailingBackend(FakeBackend):
-    def send(self, request, timeout=10.0):
-        raise BackendError("timeout", "start took too long")
 
 
 # ----------------------------------------------------------------- parser
@@ -159,37 +161,21 @@ def test_spawn_daemon_argv_cwd_and_temp_socket(monkeypatch, tmp_path):
         "--socket",
         str(socket_dir / "daemon.sock"),
     ]
-    assert captured["cwd"] == str(config.parent)
+    assert captured["cwd"] is None
 
 
-# ------------------------------------------------------------- auto-start
+def test_config_roots_resolve_relative_to_process_cwd(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    config = tmp_path / "elsewhere" / "config.json"
+    simulation = {
+        "working_dir": "./wd",
+        "recording": {"csv": {"file": "./out/result.csv"}},
+    }
 
+    roots = cli._config_roots(config, simulation)
 
-def test_auto_start_waits_for_connection_then_sends_start(monkeypatch):
-    backend = FakeBackend([False, False, True])
-    monkeypatch.setattr(cli, "_DAEMON_POLL_INTERVAL", 0.0)
-
-    cli._auto_start(backend, connect_timeout=5.0, start_timeout=120.0)
-
-    assert backend.sent == [({"cmd": "start"}, 120.0)]
-
-
-def test_auto_start_warns_and_skips_send_on_timeout(capsys):
-    backend = FakeBackend([False])
-
-    cli._auto_start(backend, connect_timeout=0.0)
-
-    assert backend.sent == []
-    assert "did not become ready" in capsys.readouterr().err
-
-
-def test_auto_start_warns_and_keeps_going_on_send_failure(monkeypatch, capsys):
-    backend = FailingBackend([True])
-    monkeypatch.setattr(cli, "_DAEMON_POLL_INTERVAL", 0.0)
-
-    cli._auto_start(backend, connect_timeout=1.0)
-
-    assert "automatic start failed" in capsys.readouterr().err
+    assert tmp_path / "wd" in roots
+    assert tmp_path / "out" in roots
 
 
 # --------------------------------------------------------------- cleanup
@@ -290,8 +276,7 @@ def test_main_run_spawns_starts_and_cleans_up(monkeypatch, tmp_path):
         return backend
 
     monkeypatch.setattr(cli, "DaemonBackend", fake_backend)
-    monkeypatch.setattr(cli, "_auto_start", lambda backend: None)
-    monkeypatch.setattr(cli, "create_app", lambda *args, **kwargs: object())
+    monkeypatch.setattr(cli, "create_app", _fake_app)
 
     def fake_run(app, **kwargs):
         captured["ran"] = (app, kwargs)
@@ -317,7 +302,7 @@ def test_main_run_spawns_starts_and_cleans_up(monkeypatch, tmp_path):
         "--socket",
         str(socket_dir / "daemon.sock"),
     ]
-    assert captured["cwd"] == str(config.resolve().parent)
+    assert captured["cwd"] is None
     assert captured["socket"] == str(socket_dir / "daemon.sock")
     assert "ran" in captured
     assert backend.closed is True
@@ -335,7 +320,7 @@ def test_main_uses_socket_env_without_run(monkeypatch, tmp_path):
         return FakeBackend([True])
 
     monkeypatch.setattr(cli, "DaemonBackend", fake_backend)
-    monkeypatch.setattr(cli, "create_app", lambda *args, **kwargs: object())
+    monkeypatch.setattr(cli, "create_app", _fake_app)
     monkeypatch.setitem(sys.modules, "uvicorn", types.SimpleNamespace(run=lambda app, **kw: None))
 
     cli.main(["--no-browser"])
@@ -361,8 +346,7 @@ def test_main_run_ignores_socket_env(monkeypatch, tmp_path):
         return FakeBackend([True])
 
     monkeypatch.setattr(cli, "DaemonBackend", fake_backend)
-    monkeypatch.setattr(cli, "_auto_start", lambda backend: None)
-    monkeypatch.setattr(cli, "create_app", lambda *args, **kwargs: object())
+    monkeypatch.setattr(cli, "create_app", _fake_app)
     monkeypatch.setitem(sys.modules, "uvicorn", types.SimpleNamespace(run=lambda app, **kw: None))
 
     cli.main(["--run", str(config), "--no-browser"])

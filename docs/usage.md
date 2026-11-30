@@ -40,7 +40,10 @@ configuration key reference is in [Configuration](configuration.md).
 
 `ssp4sim-gui` is a separate local web frontend for the control daemon and for
 CSV/SQLite result files. It does not replace `sim_app` and is not built by
-CMake:
+CMake. Neither the engine build nor the `pyssp4sim` install provides it: install
+this package and its FastAPI/uvicorn dependencies, or run it from the source
+tree with `PYTHONPATH=src/public/ssp4sim_gui python -m ssp4sim_gui`. See
+[GUI install and run](gui.md#install-and-run).
 
 ```bash
 pip install -e src/public/ssp4sim_gui
@@ -49,7 +52,9 @@ ssp4sim-gui --daemon-socket /tmp/ssp4sim.sock --results-dir ./wd
 ssp4sim-gui --offline --results-dir ./wd        # existing results only
 ```
 
-`--run` spawns a private `ssp4simd` and stops it on exit; `--daemon-socket`
+`--run` spawns a private `ssp4simd` and stops it on exit. The daemon loads the
+config and stays `initialized`; press **Start** in the GUI to run it.
+`--daemon-socket`
 defaults to `$SSP4SIM_SOCKET`, and the GUI runs offline automatically when
 neither it nor `--offline` is given. `--results-dir` is repeatable and defaults
 to the current working directory; `.csv`, `.sqlite`, and `.db` artifacts are

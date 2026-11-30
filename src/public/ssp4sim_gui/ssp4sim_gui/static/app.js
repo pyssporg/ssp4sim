@@ -30,7 +30,7 @@ const state = {
   offline: false,
   simState: 'unknown',
   simTime: 0,
-  speed: 1,
+  speed: 0,
   sessionId: null,
   backend: null,
   backendConnected: null,
@@ -206,8 +206,14 @@ function updateTimeUi() {
 }
 
 function updateSpeedUi() {
+  const speed = Number(state.speed);
+  const unlimited = !Number.isFinite(speed) || speed <= 0;
   const node = $('speed-readout');
-  if (node) node.textContent = `${Number(state.speed).toFixed(1)}×`;
+  if (node) node.textContent = unlimited ? 'unlimited' : `${speed.toFixed(1)}×`;
+  const input = $('speed-input');
+  if (input && document.activeElement !== input) {
+    input.value = unlimited ? '0' : String(speed);
+  }
 }
 
 function updateSignalCount() {
@@ -446,9 +452,16 @@ function applyBackendStatus(data) {
   if (data.backend === 'offline' || data.name === 'offline') state.offline = true;
   else if (data.connected === true) state.offline = false;
   renderBackendUi();
-  if (state.offline) {
-    const note = $('control-note');
-    if (note) note.textContent = 'Backend offline. Simulation controls are disabled; result viewing still works.';
+  const name = data.backend || data.name || 'unknown';
+  const note = $('control-note');
+  if (note) {
+    if (state.offline) {
+      note.textContent = 'Backend offline. Simulation controls are disabled; result viewing still works.';
+    } else if (state.backendConnected) {
+      note.textContent = `Connected to ${name}. Result viewing works independently of the simulation.`;
+    } else {
+      note.textContent = `Backend ${name} is not connected. Waiting for the daemon; result viewing still works.`;
+    }
   }
   updateControlUi();
 }
@@ -1783,9 +1796,10 @@ function applyConfig(config, health) {
     Number.isFinite(Number(simulation.speed))
   ) {
     state.speed = Number(simulation.speed);
-    const input = $('speed-input');
-    if (input) input.value = String(state.speed);
+  } else if (simulation) {
+    state.speed = 0;  // engine default: run as fast as possible
   }
+  updateSpeedUi();
 
   renderBackendUi();
   updateControlUi();

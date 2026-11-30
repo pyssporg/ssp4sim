@@ -39,13 +39,34 @@ newline-delimited JSON over an `AF_UNIX` stream (see
 ## Install And Run
 
 The GUI is a standalone Python package; it is not built by CMake and does not
-import `pyssp4sim`.
+import `pyssp4sim`. Building the C++ code or installing `pyssp4sim` does not
+provide it: install this package (or put it on `PYTHONPATH`), and make sure its
+runtime dependencies, FastAPI and uvicorn, are installed. Do not `pip install`
+the repository root.
+
+From the repository root:
 
 ```bash
 python3 -m venv .venv-gui
 . .venv-gui/bin/activate
 pip install -e src/public/ssp4sim_gui
 ```
+
+This installs the `ssp4sim-gui` command and its dependencies. Without installing
+the package, run it from the source tree as a module; FastAPI and uvicorn must
+already be available:
+
+```bash
+PYTHONPATH=src/public/ssp4sim_gui python -m ssp4sim_gui \
+  --run ./resources/embrace/embrace.json
+```
+
+Build the engine first (`cmake --build build`) so `ssp4simd` exists. `--run`
+finds `build/src/public/ssp4sim_server/ssp4simd` automatically; otherwise it
+uses `--daemon`, `$SSP4SIM_DAEMON`, or `ssp4simd` on `PATH`. The private daemon
+inherits the GUI's working directory, so relative `ssp`/`working_dir` paths in
+the config resolve as if you launched the daemon from where you launched
+`ssp4sim-gui`.
 
 Start the daemon, then the GUI:
 
@@ -62,14 +83,17 @@ ssp4sim-gui \
 
 Open <http://127.0.0.1:8765/>. Use `--no-browser` to suppress the automatic
 browser launch. `--config ./resources/embrace/embrace.json` additionally adds the
-config-relative working directory to the result roots and shows the configured
-start/stop/timestep.
+configured working directory (resolved against the GUI's cwd) to the result
+roots and shows the configured start/stop/timestep.
 
 For a one-off run, the GUI can own the daemon:
 
 ```bash
 ssp4sim-gui --run ./resources/embrace/embrace.json
 ```
+
+The daemon loads the config and stays `initialized`; press **Start** in the GUI
+to run it. The GUI keeps the daemon alive and shows its results until you exit.
 
 View existing artifacts without a daemon:
 
@@ -207,14 +231,17 @@ package (or its dependencies) to run them.
 - Configuration and parameters are startup-only; the daemon has no set-parameter
   command. Edit the JSON and `reset`, or restart the daemon.
 - There is no single-step command over the daemon.
-- Three run modes: `--run CONFIG` spawns a private `ssp4simd`, auto-starts the
-  run, and shuts it down on exit (it cannot be combined with `--daemon-socket`,
+- Three run modes: `--run CONFIG` spawns a private `ssp4simd`, leaves the run
+  `initialized` for the GUI Start button, and shuts the daemon down on exit (it
+  cannot be combined with `--daemon-socket`,
   and `--config` may only repeat the same file); `--daemon-socket PATH` attaches
   to a running daemon; with neither, the GUI is view-only. The daemon executable
   is `--daemon PATH`, else `$SSP4SIM_DAEMON`, else `ssp4simd` on `PATH`, else
   the in-tree build path `build/src/public/ssp4sim_server/ssp4simd`; the
-  private daemon runs in CONFIG's directory so config-relative `working_dir`/CSV
-  roots match the GUI result roots.
+  private daemon inherits the GUI's working directory, so relative
+  `ssp`/`working_dir`/CSV paths resolve against where you launched `ssp4sim-gui`.
+- Engine speed `0` means as fast as possible and is shown as `unlimited`; the
+  speed box starts at `0`. Entering `0` keeps that behavior.
 - One active simulation per daemon.
 - The Values table applies overrides viewer-side only; the daemon commands are
   available but the frontend does not send them yet.

@@ -14,6 +14,15 @@ APP = STATIC / "app.js"
 
 ATTRIBUTION = "Visual language adapted from sequence_extensions (MIT, © 2024 jkCXf9X4)."
 
+
+def test_speed_starts_as_unlimited():
+    html = INDEX.read_text(encoding="utf-8")
+    script = APP.read_text(encoding="utf-8")
+    assert 'id="speed-readout" class="speed-readout">unlimited<' in html
+    assert 'id="speed-input"' in html and 'value="0"' in html
+    assert "speed: 0," in script
+    assert "'unlimited'" in script
+
 EXPECTED_IDS = {
     "topbar",
     "backend-dot",

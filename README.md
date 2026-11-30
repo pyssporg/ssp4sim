@@ -58,7 +58,9 @@ sim.init()
 sim.simulate()
 ```
 
-Or start a one-off daemon-backed GUI run:
+Or start a one-off daemon-backed GUI run (the GUI is a separate package:
+`pip install -e src/public/ssp4sim_gui`, or see
+[GUI](docs/gui.md#install-and-run)):
 
 ```bash
 ssp4sim-gui --run ./resources/embrace/embrace.json

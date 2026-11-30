@@ -7,6 +7,7 @@ import ipaddress
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -16,16 +17,12 @@ import webbrowser
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from .backends.base import BackendError
 from .backends.daemon import DaemonBackend
 from .backends.offline import OfflineBackend
 from .results.store import ResultStore
 
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
-DAEMON_CONNECT_TIMEOUT = 30.0
-DAEMON_START_TIMEOUT = 120.0
-_DAEMON_POLL_INTERVAL = 0.1
 _DAEMON_STOP_TIMEOUT = 5.0
 
 
@@ -54,13 +51,13 @@ def _read_simulation(config: Path) -> Dict[str, Any]:
 def _config_roots(config: Path, simulation: Dict[str, Any]) -> List[Path]:
     """Best-effort result directories implied by a simulation config.
 
-    The engine resolves relative paths against its own process cwd, which the GUI
-    cannot know. Config-relative is the predictable interpretation for a viewer;
-    absolute paths are used as-is.
+    The engine resolves relative paths against its process cwd and a ``--run``
+    daemon inherits the GUI's cwd, so the GUI uses its own cwd here. Absolute
+    paths are used as-is.
     """
 
     roots: List[Path] = []
-    base = config.resolve().parent
+    base = Path.cwd()
     working = simulation.get("working_dir")
     if isinstance(working, str) and working:
         candidate = Path(working)
@@ -104,47 +101,12 @@ def _spawn_daemon(daemon: str, config: Path) -> Tuple[subprocess.Popen, Path]:
     socket_path = socket_dir / "daemon.sock"
     try:
         process = subprocess.Popen(
-            [daemon, "--config", str(config), "--socket", str(socket_path)],
-            cwd=str(config.parent),
+            [daemon, "--config", str(config), "--socket", str(socket_path)]
         )
     except BaseException:
         shutil.rmtree(socket_dir, ignore_errors=True)
         raise
     return process, socket_dir
-
-
-def _auto_start(
-    backend: DaemonBackend,
-    *,
-    connect_timeout: Optional[float] = None,
-    start_timeout: Optional[float] = None,
-) -> None:
-    """Wait for the spawned daemon, then start the configured simulation."""
-
-    if connect_timeout is None:
-        connect_timeout = DAEMON_CONNECT_TIMEOUT
-    if start_timeout is None:
-        start_timeout = DAEMON_START_TIMEOUT
-    deadline = time.monotonic() + connect_timeout
-    while time.monotonic() < deadline:
-        if backend.status()["connected"]:
-            break
-        time.sleep(_DAEMON_POLL_INTERVAL)
-    else:
-        print(
-            "ssp4sim-gui: daemon did not become ready before the start timeout; "
-            "start it from the GUI once it connects.",
-            file=sys.stderr,
-        )
-        return
-
-    try:
-        backend.send({"cmd": "start"}, timeout=start_timeout)
-    except BackendError as exc:
-        print(
-            f"ssp4sim-gui: automatic start failed: {exc.message}",
-            file=sys.stderr,
-        )
 
 
 def _stop_daemon(process: Optional[subprocess.Popen]) -> None:
@@ -281,49 +243,68 @@ def main(argv: Optional[List[str]] = None) -> None:
 
     daemon_process: Optional[subprocess.Popen] = None
     socket_dir: Optional[Path] = None
+    backend: Any = None
 
-    if args.run is not None:
-        try:
-            daemon_process, socket_dir = _spawn_daemon(daemon, config)
-        except OSError as exc:
-            print(f"ssp4sim-gui: cannot start {daemon}: {exc}", file=sys.stderr)
-            raise SystemExit(2)
-        backend = DaemonBackend(str(socket_dir / "daemon.sock"))
-        threading.Thread(
-            target=_auto_start, args=(backend,), daemon=True
-        ).start()
-    elif args.offline or args.daemon_socket is None:
-        detail = "started with --offline" if args.offline else "no --daemon-socket; control disabled"
-        backend = OfflineBackend(detail=detail)
-    else:
-        backend = DaemonBackend(args.daemon_socket)
-
-    app = create_app(
-        backend,
-        store,
-        simulation=simulation,
-        config_path=str(config) if config else None,
-    )
-
-    url = f"http://{args.host}:{args.port}/"
-    print(f"ssp4sim-gui {url}")
-    print(f"  backend : {backend.status()}")
-    for root in unique_roots:
-        print(f"  results : {root}")
-    if not args.no_browser:
-        threading.Thread(target=lambda: (time.sleep(0.8), webbrowser.open(url)), daemon=True).start()
-
-    import uvicorn
-
-    try:
-        uvicorn.run(app, host=args.host, port=args.port, log_level="info")
-    except KeyboardInterrupt:
-        pass
-    finally:
-        backend.close()
-        _stop_daemon(daemon_process)
+    def cleanup() -> None:
+        if backend is not None:
+            backend.close()
+        if daemon_process is not None:
+            _stop_daemon(daemon_process)
         if socket_dir is not None:
             shutil.rmtree(socket_dir, ignore_errors=True)
+
+    def on_signal(_signum: int, _frame: Any) -> None:
+        # uvicorn restores and re-raises the signal after a graceful shutdown.
+        cleanup()
+        raise SystemExit(0)
+
+    previous_handlers: Dict[int, Any] = {}
+    try:
+        if args.run is not None:
+            try:
+                daemon_process, socket_dir = _spawn_daemon(daemon, config)
+            except OSError as exc:
+                print(f"ssp4sim-gui: cannot start {daemon}: {exc}", file=sys.stderr)
+                raise SystemExit(2)
+            backend = DaemonBackend(str(socket_dir / "daemon.sock"))
+        elif args.offline or args.daemon_socket is None:
+            detail = "started with --offline" if args.offline else "no --daemon-socket; control disabled"
+            backend = OfflineBackend(detail=detail)
+        else:
+            backend = DaemonBackend(args.daemon_socket)
+
+        app = create_app(
+            backend,
+            store,
+            simulation=simulation,
+            config_path=str(config) if config else None,
+        )
+
+        url = f"http://{args.host}:{args.port}/"
+        print(f"ssp4sim-gui {url}")
+        if args.run is not None:
+            print("  backend : starting private ssp4simd")
+        else:
+            print(f"  backend : {backend.status()}")
+        for root in unique_roots:
+            print(f"  results : {root}")
+        if not args.no_browser:
+            threading.Thread(target=lambda: (time.sleep(0.8), webbrowser.open(url)), daemon=True).start()
+
+        import uvicorn
+
+        previous_handlers = {
+            sig: signal.signal(sig, on_signal)
+            for sig in (signal.SIGINT, signal.SIGTERM)
+        }
+        try:
+            uvicorn.run(app, host=args.host, port=args.port, log_level="info")
+        except KeyboardInterrupt:
+            pass
+    finally:
+        cleanup()
+        for sig, handler in previous_handlers.items():
+            signal.signal(sig, handler)
 
 
 if __name__ == "__main__":
