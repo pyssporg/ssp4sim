@@ -56,6 +56,19 @@ namespace ssp4sim
         static ExecutorOptions from_json(const nlohmann::json &data);
     };
 
+    /// Initialization strategy, parsed from `simulation.initialization.*`.
+    /// `method` names a registered strategy (`independent` is the historical
+    /// default; `dependency` orders by the connection graph and iterates
+    /// cycles). The strategy factory validates the name. `iterations` bounds
+    /// cycle iteration for strategies that use it.
+    struct InitializationOptions
+    {
+        std::string method = "independent"; // registered strategy name
+        int iterations = 100;
+
+        static InitializationOptions from_json(const nlohmann::json &data);
+    };
+
     /// Static model-level parameters for `graph::FmuModel`: the experiment
     /// span, tolerance and per-model toggles. Owns the experiment times
     /// (single source of truth for start/stop/timestep); nested in
@@ -90,6 +103,7 @@ namespace ssp4sim
         // Executor selection and tuning, and model-level parameters (owns the
         // experiment times). Both are the single parse site for their slices.
         ExecutorOptions executor;
+        InitializationOptions initialization;
         FmuModelConfig fmu;
 
         // Wall-clock pace for the outer macro steps. 0 means run as fast as

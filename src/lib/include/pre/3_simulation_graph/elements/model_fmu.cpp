@@ -158,6 +158,32 @@ namespace ssp4sim::graph
         LOG_TRACE_L1(log, "[{func}] FmuModel init completed", __func__);
     }
 
+    void FmuModel::pull_initial_inputs(uint64_t time)
+    {
+        auto target_area = input_area->get_or_push(time);
+
+        if (access_resolver)
+        {
+            access_resolver->copy_model_inputs(this, target_area, time, time);
+        }
+
+        ConnectorInfo::write_data_to_model(inputs, input_area.get(), target_area);
+    }
+
+    void FmuModel::publish_initial_outputs(uint64_t time)
+    {
+        auto area = output_area->get_or_push(time);
+
+        ConnectorInfo::read_values_from_model(outputs, output_area.get(), area);
+        // mke sure to log the initialization data to make sure we can debug initialization
+        output_area->flag_new_data(area);
+
+        if (access_resolver)
+        {
+            access_resolver->mark_committed(this->id, time, area);
+        }
+    }
+
     uint64_t FmuModel::direct_feedthrough(uint64_t start)
     {
         LOG_WARNING(log, "[{func}] This solution is not ok. Doing direct feedthrough for all variables will overwrite inputs with outputs that are unset. It can only be done for the relevant algebraic loops. Nothing else!", __func__);

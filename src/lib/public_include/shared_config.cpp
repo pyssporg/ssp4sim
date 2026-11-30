@@ -30,6 +30,22 @@ namespace ssp4sim
         return o;
     }
 
+    InitializationOptions InitializationOptions::from_json(
+        const nlohmann::json &data)
+    {
+        utils::Config cfg(data);
+        InitializationOptions o;
+        o.method = cfg.getOr("simulation.initialization.method",
+                             std::string("independent"));
+        o.iterations = cfg.getOr("simulation.initialization.iterations", 100);
+        if (o.iterations < 1)
+        {
+            throw std::runtime_error(
+                "simulation.initialization.iterations must be at least 1");
+        }
+        return o;
+    }
+
     SharedConfig SharedConfig::from_json(const nlohmann::json &data,
                                          ssp4cpp::utils::log::Logger *log)
     {
@@ -95,6 +111,9 @@ namespace ssp4sim
 
         // Executor selection + tuning, parsed centrally here.
         executor = ExecutorOptions::from_json(data);
+
+        // Initialization strategy, parsed centrally here.
+        initialization = InitializationOptions::from_json(data);
 
         // Wall-clock pace: 0 means run as fast as possible.
         speed = cfg.getOr("simulation.speed", 0.0);

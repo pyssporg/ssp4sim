@@ -89,6 +89,12 @@ namespace ssp4sim::graph
 
         void exit_init();
 
+        /// Dependency-ordered initialization primitives: copy committed
+        /// upstream outputs into this model's inputs at `time`, then publish
+        /// this model's outputs (making them visible to downstream models).
+        void pull_initial_inputs(uint64_t time);
+        void publish_initial_outputs(uint64_t time);
+
         uint64_t direct_feedthrough(uint64_t start);
 
         void pre(uint64_t step_start, uint64_t step_end);

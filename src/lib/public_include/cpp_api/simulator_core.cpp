@@ -4,6 +4,7 @@
 #include "ssp4cpp/utils/log.hpp"
 
 #include "pre/pre_pipeline.hpp"
+#include "pre/initialization/initialization_strategy.hpp"
 #include "pre/3_simulation_graph/elements/model_fmu.hpp"
 #include "simulation/sim_setup.hpp"
 #include "simulation/snapshot/snapshot.hpp"
@@ -200,7 +201,11 @@ namespace ssp4sim
         p->simulation_node = p->sim.execution_node;
 
         LOG_INFO(p->log, "[{func}] - Init simulation graph", __func__);
-        p->simulation_node->init();
+        auto strategy = pre::make_initialization_strategy(
+            p->conf->initialization.method);
+        pre::InitializationContext context{
+            p->sim_graph, *p->conf, *p->simulation_node};
+        strategy->initialize(context);
 
         if (p->recorder)
         {

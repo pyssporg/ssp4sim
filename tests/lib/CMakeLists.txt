@@ -20,6 +20,8 @@ set(SSP4SIM_INTEGRATION_TESTS
   ${CMAKE_CURRENT_SOURCE_DIR}/simulation/graph_executor/execution/loop_aware/test_la2_scheduling.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/simulation/graph_executor/execution/loop_aware/test_executor_builder_variants.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/simulation/graph_executor/execution/substep/test_substep_executor.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/simulation/test_dependency_init.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/simulation/test_initialization_strategy.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/simulation/test_graph_builder_dedup.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/simulation/test_simulation_lifecycle.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/simulation/test_snapshot.cpp

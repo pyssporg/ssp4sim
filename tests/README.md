@@ -175,25 +175,19 @@ earlier FMU has been loaded. The `CsvSource.so` vendor FMU in
 `pyfmi_csv_source_sink` statically links libstdc++ and pollutes the process
 locale state before a later Hopsan FMU loads.
 
-Two fixtures are known hard failures in the sweep and are pinned as strict
-`xfail`s in `test_reference_sweep.py`:
-
-- `signal_init_chain_guard`: ssp4sim initializes each FMU independently, so
-  the `InitGuard` component's connected input `u` still holds its default
-  `0.0` at `fmi2ExitInitializationMode` and the guard's Modelica
-  `initial equation assert(u > 1e-6, ...)` fires (`[exit_init]
-  exit_initialization_mode failed for guard`). See
-  `resources/reference_ssp/models/ssp/signal_init_chain_guard/FIXTURE.md`;
-  the fix is tracked in IMP-048. Remove the `xfail` marker once that lands.
-- `signal_init_loop_guard`: the divider divides by its connected input, so
-  any initialization evaluation with the input at its default `0.0` divides
-  by zero. Both ssp4sim (every executor mode: `jacobi`, `seidel`, `la2`) and
-  omsimulator abort (`[exit_init] exit_initialization_mode failed for div`);
-  passing the fixture requires initialization that survives a rejected FMU
-  init (loop-breaking propagation, or reload-and-retry — after `fmi2Error`
-  the FMI 2.0 contract forbids reusing the instance), which no engine
-  implements today. See
-  `resources/reference_ssp/models/ssp/signal_init_loop_guard/FIXTURE.md`.
+The four initialization fixtures (`signal_init_chain`, `signal_init_chain_guard`,
+`signal_init_loop`, `signal_init_loop_guard`) only initialize correctly when
+connected inputs are fed from committed upstream outputs and cycles are iterated.
+The reference sweep opts them into the opt-in `simulation.initialization.method`
+= `dependency` mode; the engine default stays `independent`. There are no
+`xfail` markers left for them, and `test_dependency_initialization.py` pins the
+start-time frontier values. With the default `independent` mode the guard
+fixtures still fail: each FMU exits initialization with its own start values,
+so `guard.u` and `div.u` remain `0.0` and the FMUs reject initialization. The
+reference fixture notes record that independent-mode behavior; the stored
+comparison artifacts are independent-mode evidence and were not regenerated.
+See `resources/reference_ssp/models/ssp/signal_init_loop_guard/FIXTURE.md` and
+[`docs/configuration.md`](../docs/configuration.md#simulationinitialization).
 
 The Python tests import `pyssp4sim` from `build/src/public/python_api` when that
 build artifact exists. This prevents high-level tests from accidentally passing
@@ -233,9 +227,8 @@ the internal parameter-set fixture in `signal_sine_gain_add`, external `.ssv`
 bindings, `.ssv + .ssm` mappings, and representative mapped fixtures with
 multiple value types, including the hierarchical `dcmotor` fixture.
 
-Known regression fixtures have been resolved except for `signal_init_chain_guard`
-and `signal_init_loop_guard`, which are documented expected failures (strict
-xfails, see above). See
+All recorded regression fixtures are resolved, including the initialization
+guards under opt-in dependency-ordered initialization (see above). See
 [regressions](../docs/breakdown/04-verification/regressions.md) for history.
 
 `test_smoke_simulator.cpp` also covers the FMU-archive extraction lifecycle from

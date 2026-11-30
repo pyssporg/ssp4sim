@@ -129,7 +129,14 @@ def reference_params() -> list[pytest.ParameterSet]:
     return params
 
 
-def write_reference_config(ssp_root: Path, workdir: Path) -> Path:
+def write_reference_config(
+    ssp_root: Path,
+    workdir: Path,
+    *,
+    initialization_method: str | None = None,
+    initialization_iterations: int | None = None,
+    record_inputs: bool = False,
+) -> Path:
     config: dict[str, Any] = json.loads(GENERIC_CONFIG_PATH.read_text())
     simulation = config["simulation"]
 
@@ -141,6 +148,12 @@ def write_reference_config(ssp_root: Path, workdir: Path) -> Path:
     simulation["tolerance"] = 1e-4
     simulation["working_dir"] = str(workdir)
 
+    if initialization_method is not None:
+        initialization: dict[str, Any] = {"method": initialization_method}
+        if initialization_iterations is not None:
+            initialization["iterations"] = initialization_iterations
+        simulation["initialization"] = initialization
+
     recording = simulation["recording"]
     recording.pop("enable", None)
     recording.pop("result_file", None)
@@ -150,6 +163,8 @@ def write_reference_config(ssp_root: Path, workdir: Path) -> Path:
     }
     recording["wait_for"] = True
     recording["interval"] = 0.1
+    if record_inputs:
+        recording["record_inputs"] = True
 
     log_config = simulation["log"]
     log_config["level_terminal"] = "error"
@@ -197,14 +212,27 @@ def assert_has_log_file(workdir: Path) -> None:
     )
 
 
-def run_reference_ssp(ssp_root: Path, tmp_path: Path) -> Path:
+def run_reference_ssp(
+    ssp_root: Path,
+    tmp_path: Path,
+    *,
+    initialization_method: str | None = None,
+    initialization_iterations: int | None = None,
+    record_inputs: bool = False,
+) -> Path:
     workdir = tmp_path / ssp_root.parent.name / ssp_root.name
     workdir.mkdir(parents=True, exist_ok=True)
     runtime_ssp_root = workdir / "ssp"
     if runtime_ssp_root.exists():
         shutil.rmtree(runtime_ssp_root)
     shutil.copytree(ssp_root, runtime_ssp_root)
-    config_path = write_reference_config(runtime_ssp_root, workdir)
+    config_path = write_reference_config(
+        runtime_ssp_root,
+        workdir,
+        initialization_method=initialization_method,
+        initialization_iterations=initialization_iterations,
+        record_inputs=record_inputs,
+    )
 
     simulator = pyssp4sim.Simulator(str(config_path))
     simulator.init()

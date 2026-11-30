@@ -16,7 +16,6 @@ summary: Improvement candidates not yet selected for development
 - **IMP-035** [XML signal list with per-sink behavior](IMP-035.md) — Let a standalone XML signal list select recorded signals and override per-sink behavior
 - **IMP-043** [Unit test coverage for boundary connection resolution](IMP-043.md) — Add focused unit tests for trace_boundary_connectors, which currently has zero direct coverage
 - **IMP-045** [Investigate signal_sine_gain_add tree/graph output discrepancy](IMP-045.md) — Re-run signal_sine_gain_add and determine whether the tree_output/graph_output discrepancy is a real output-generation bug
-- **IMP-048** [Dependency-ordered FMU initialization for SSPs needing connected inputs at init](IMP-048.md) — Initialize co-simulation FMUs source-first so downstream FMUs see committed upstream outputs before exiting init
 - **IMP-052** [Executors take ownership of invocables](IMP-052.md) — Decide whether executors should take unique ownership of invocables against the documented shared-ownership rationale
 - **IMP-054** [Daemon API stability, run manifest, and parameter mutation](daemon-api-stability-run-manifest-and-parameter-mutation.md) — Stabilize the daemon contract, complete run discovery beyond the active run identity, and add parameter mutation exposed by the GUI's limits
 - **IMP-056** [Synchronous variable get and set for FMU wrapping](synchronous-variable-get-and-set-for-fmu-wrapping.md) — SimulatorCore exposes no value accessor; add typed get and set over the per-model input and output signal rings as the FMU-wrapper prerequisite

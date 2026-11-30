@@ -120,6 +120,32 @@ See [Dependency Policy](breakdown/03-implementation/dependency-policy.md) for th
 Update the configuration reference when adding, removing, renaming, or changing
 defaults for keys read from `utils::Config`.
 
+## Initialization Strategies
+
+Initialization is a strategy selected by `simulation.initialization.method`
+(`independent` default, `dependency`). The controlled interface is
+`src/lib/include/pre/initialization/initialization_strategy.hpp`:
+`InitializationStrategy::initialize(InitializationContext&)` receives the built
+`SimulationGraph`, the `SharedConfig`, and the executor root
+(`execution_node`). `SimulatorCore::init()` builds the configured strategy once
+and runs it; it has no per-strategy branch.
+
+To add an experimental strategy (for example iterative fixed-point or
+reload-and-retry):
+
+1. Implement a class deriving `InitializationStrategy` with a unique `name()`
+   and an `initialize()` that uses only the context. Keep any reusable
+   algorithm in its own free function so it stays directly testable.
+2. Add a factory and one entry to the ordered registry in
+   `src/lib/include/pre/initialization/initialization_strategy.cpp`.
+3. Select it by name in configuration; no `SimulatorCore` change is needed.
+4. Add a registry/behaviour test and document the key values in
+   [Configuration](configuration.md#simulationinitialization).
+
+Strategies coexist in one binary and are constructed only when selected.
+Keep `independent` byte-identical unless a deliberate default change is
+reviewed; new strategies ship opt-in.
+
 ## Executor Stacks And The Single-Resolver Rule
 
 Executors nest: `ExecutorBase` is an `Invocable` whose children may themselves be

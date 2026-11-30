@@ -119,6 +119,29 @@ Notes:
 - Unknown `simulation.executor.method` throws runtime error.
 - Unknown `simulation.executor.jacobi.method` throws runtime error.
 
+### `simulation.initialization.*`
+
+| Key | Type | Required | Default | Supported values / behavior |
+|---|---|---|---|---|
+| `simulation.initialization.method` | `string` | No | `independent` | `independent` initializes every FMU in isolation (historical behavior, kept byte-identical); `dependency` initializes by the connection graph: acyclic models exit initialization only after their committed upstream outputs are written into their inputs, and cyclic components are iterated before exit. Other registered strategies may be selected by name. Unknown values throw at `init()` with the available methods. |
+| `simulation.initialization.iterations` | `int` | No | `100` | Maximum Gauss-Seidel turns for each cyclic component under `method=dependency`. A component that does not reach a stable published value logs a warning and keeps the last frontier. Must be `>= 1`. |
+
+Notes:
+- Both keys are parsed once by `ssp4sim::InitializationOptions::from_json()`
+  (`src/lib/public_include/shared_config.cpp`); the method name is carried
+  through unchanged and validated by the strategy factory.
+- `dependency` fixes initialization of SSPs whose downstream FMUs need connected
+  inputs at `fmi2ExitInitializationMode` (for example
+  `signal_init_chain_guard`) and cyclic loops (`signal_init_loop`,
+  `signal_init_loop_guard`). It uses the model edges from the connection graph;
+  no reload-and-retry is performed.
+- Strategies are registered in
+  `src/lib/include/pre/initialization/initialization_strategy.cpp` behind the
+  `InitializationStrategy` interface. The default `independent` path is unchanged
+  and remains the engine default; adding an iterative or reload-retry strategy
+  requires no change to `SimulatorCore` (see
+  [Development](development.md#initialization-strategies)).
+
 ### `simulation.recording.*`
 
 | Key | Type | Required | Default | Notes |

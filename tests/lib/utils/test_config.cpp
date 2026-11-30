@@ -7,6 +7,7 @@
 #include "ssp4cpp/utils/log.hpp"
 
 #include <filesystem>
+#include <stdexcept>
 #include <string>
 
 using namespace ssp4sim::utils;
@@ -140,4 +141,54 @@ TEST_CASE("Config tests", "[config]")
         REQUIRE_FALSE(shared_config.csv.enable);
     }
 
+}
+
+// ---------------------------------------------------------------------------
+// Description: Initialization strategy parsing: default, opted-in dependency
+//              method with iteration bound, and arbitrary method preservation.
+// Rationale:   The factory is the single source of truth for valid methods;
+//              config parsing only carries the selected name through.
+// ---------------------------------------------------------------------------
+TEST_CASE("Initialization config parsing", "[config][initialization]")
+{
+    const auto make_json = [](const std::string &extra)
+    {
+        return std::string(R"json({
+            "simulation": {
+                "ssp": "./fake.ssp",
+                "start_time": 0.0,
+                "stop_time": 1.0,
+                "timestep": 0.1,
+                "tolerance": 1e-6,
+                "recording": { "csv": { "enable": false } })json") +
+               extra + "}}";
+    };
+
+    SECTION("Default is independent with 100 iterations")
+    {
+        const auto config =
+            ssp4sim::SharedConfig::from_string(make_json(""));
+        REQUIRE(config.initialization.method == "independent");
+        REQUIRE(config.initialization.iterations == 100);
+    }
+
+    SECTION("Dependency method and iterations are parsed")
+    {
+        const auto config = ssp4sim::SharedConfig::from_string(
+            make_json(R"(,
+                "initialization": {
+                    "method": "dependency",
+                    "iterations": 25
+                })"));
+        REQUIRE(config.initialization.method == "dependency");
+        REQUIRE(config.initialization.iterations == 25);
+    }
+
+    SECTION("Arbitrary method is preserved for the factory")
+    {
+        const auto config = ssp4sim::SharedConfig::from_string(
+            make_json(R"(,
+                "initialization": { "method": "topological" })"));
+        REQUIRE(config.initialization.method == "topological");
+    }
 }

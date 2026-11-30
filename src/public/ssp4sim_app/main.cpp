@@ -2,6 +2,7 @@
 
 #include "cpp_api/simulator.hpp"
 
+#include <exception>
 #include <iostream>
 #include <string>
 
@@ -75,10 +76,20 @@ int main(int argc, char *argv[])
         return 1;
     }
 
-    auto sim = ssp4sim::Simulator(config_path);
-
-    sim.init();
-    sim.simulate();
+    try
+    {
+        auto sim = ssp4sim::Simulator(config_path);
+        sim.init();
+        sim.simulate();
+    }
+    catch (const std::exception &error)
+    {
+        // Startup and run failures (including a rejected FMU initialization)
+        // are reported on stderr with a non-zero exit instead of terminating
+        // the process with an unhandled exception.
+        std::cerr << "ssp4sim: " << error.what() << '\n';
+        return 1;
+    }
 
     LOG_TRACE_L1(log, "[{}] exit", __func__);
     return 0;
