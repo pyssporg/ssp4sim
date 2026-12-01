@@ -181,11 +181,15 @@ connected inputs are fed from committed upstream outputs and cycles are iterated
 `simulation.initialization.method=dependency` is the engine default, so the
 reference sweep runs them without per-fixture configuration. There are no
 `xfail` markers left for them, and `test_dependency_initialization.py` pins the
-start-time frontier values. The same file also pins the opt-out contract: with
+start-time frontier values: `signal_init_loop` is the convergence fixture
+(algebraic fixed point), while the two guard fixtures are crash guards (the
+loop-guard case only requires that initialization completes with a nonzero
+guard input). The same file also pins the opt-out contract: with
 `initialization_method="independent"` the guard fixtures still fail because each
 FMU exits initialization with its own start values, so `guard.u` and `div.u`
 remain `0.0` and the FMUs reject initialization. The stored comparison artifacts
-are independent-mode evidence and were not regenerated. See
+are dependency-mode evidence from the current build; the independent-mode
+aborts are pinned by the Python test. See
 `resources/reference_ssp/models/ssp/signal_init_loop_guard/FIXTURE.md` and
 [`docs/configuration.md`](../docs/configuration.md#simulationinitialization).
 

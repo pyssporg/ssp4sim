@@ -129,10 +129,11 @@ Notes:
 | Key | Type | Required | Default | Supported values / behavior |
 |---|---|---|---|---|
 | `simulation.initialization.method` | `string` | No | `dependency` | `dependency` initializes by the connection graph: acyclic models exit initialization only after their committed upstream outputs are written into their inputs, and cyclic components are iterated before exit. `independent` initializes every FMU in isolation (historical behavior, kept byte-identical). Other registered strategies may be selected by name. Unknown values throw at `init()` with the available methods. |
-| `simulation.initialization.iterations` | `int` | No | `100` | Maximum Gauss-Seidel turns for each cyclic component under `method=dependency`. A component that does not reach a stable published value logs a warning and keeps the last frontier. Must be `>= 1`. |
+| `simulation.initialization.iterations` | `int` | No | `100` | Maximum Gauss-Seidel turns for each cyclic component under `method=dependency`. A component that does not reach a stable published value within `tolerance` logs a warning and keeps the last frontier. Must be `>= 1`. |
+| `simulation.initialization.tolerance` | `number` | No | `1e-6` | Convergence floor for cyclic iteration: a real output is stable when it changes by at most `tolerance * max(1, |previous|, |current|)`; non-real outputs must be byte-identical. Must be positive and finite. |
 
 Notes:
-- Both keys are parsed once by `ssp4sim::InitializationOptions::from_json()`
+- All of these keys are parsed once by `ssp4sim::InitializationOptions::from_json()`
   (`src/lib/public_include/shared_config.cpp`); the method name is carried
   through unchanged and validated by the strategy factory.
 - `dependency` is the engine default. It fixes initialization of SSPs whose

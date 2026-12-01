@@ -12,7 +12,8 @@ namespace ssp4sim::pre
     /// Initialize every model in dependency order: acyclic components exit
     /// initialization only after their upstream outputs are committed; cyclic
     /// components are iterated (Gauss-Seidel) up to
-    /// `config.initialization.iterations` turns before exiting.
+    /// `config.initialization.iterations` turns, stopping when every published
+    /// value is stable within `config.initialization.tolerance`, before exiting.
     void initialize_dependency_order(SimulationGraph &graph,
                                      const SharedConfig &config);
 }

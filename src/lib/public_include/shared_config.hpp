@@ -60,11 +60,14 @@ namespace ssp4sim
     /// `method` names a registered strategy (`dependency` is the default and
     /// orders by the connection graph, iterating cycles; `independent` keeps
     /// the historical per-FMU behavior). The strategy factory validates the
-    /// name. `iterations` bounds cycle iteration for strategies that use it.
+    /// name. `iterations` bounds cycle iteration for strategies that use it;
+    /// `tolerance` is the relative/absolute convergence floor for that
+    /// iteration (a value is stable when it stops changing within tolerance).
     struct InitializationOptions
     {
         std::string method = "dependency"; // registered strategy name
         int iterations = 100;
+        double tolerance = 1e-6;
 
         static InitializationOptions from_json(const nlohmann::json &data);
     };

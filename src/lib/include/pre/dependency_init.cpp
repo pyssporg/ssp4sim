@@ -8,8 +8,11 @@
 
 #include "ssp4cpp/utils/log.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <string>
 #include <utility>
 #include <vector>
@@ -21,13 +24,19 @@ namespace ssp4sim::pre
         using ssp4sim::utils::graph::Graph;
         using ssp4sim::utils::graph::Node;
 
-        /// Concatenated output bytes of every member, used to detect that a
-        /// cycle iteration no longer changes any published value.
-        std::vector<std::byte> output_signature(
+        /// Published output values at one initialization turn. Real values are
+        /// compared with tolerance; every other type is compared exactly.
+        struct OutputSnapshot
+        {
+            std::vector<double> reals;
+            std::vector<std::byte> exact;
+        };
+
+        OutputSnapshot capture_outputs(
             const std::vector<graph::FmuModel *> &members,
             uint64_t time)
         {
-            std::vector<std::byte> signature;
+            OutputSnapshot snapshot;
             for (auto *model : members)
             {
                 const auto area = model->output_area->get_or_push(time);
@@ -36,22 +45,61 @@ namespace ssp4sim::pre
                     (void)name;
                     const std::byte *item =
                         model->output_area->get_item(area, connector.index);
-                    if (connector.type == types::DataType::string)
+                    if (connector.type == types::DataType::real)
+                    {
+                        double value = 0.0;
+                        std::memcpy(&value, item, sizeof(value));
+                        snapshot.reals.push_back(value);
+                    }
+                    else if (connector.type == types::DataType::string)
                     {
                         const auto &value = *reinterpret_cast<const std::string *>(item);
                         const auto *begin =
                             reinterpret_cast<const std::byte *>(value.data());
-                        signature.insert(signature.end(), begin,
-                                         begin + value.size());
+                        snapshot.exact.insert(snapshot.exact.end(), begin,
+                                              begin + value.size());
                     }
                     else
                     {
-                        signature.insert(signature.end(), item,
-                                         item + connector.size);
+                        snapshot.exact.insert(snapshot.exact.end(), item,
+                                              item + connector.size);
                     }
                 }
             }
-            return signature;
+            return snapshot;
+        }
+
+        /// Stable when every real output moved less than the tolerance, scaled
+        /// by the larger magnitude (with a floor of 1.0), and the exact
+        /// (non-real) outputs are byte-identical.
+        bool is_stable(const OutputSnapshot &previous,
+                       const OutputSnapshot &current,
+                       double tolerance)
+        {
+            if (previous.reals.size() != current.reals.size() ||
+                previous.exact != current.exact)
+            {
+                return false;
+            }
+            for (std::size_t i = 0; i < current.reals.size(); ++i)
+            {
+                const double a = previous.reals[i];
+                const double b = current.reals[i];
+                if (a == b)
+                {
+                    continue;
+                }
+                if (!std::isfinite(a) || !std::isfinite(b))
+                {
+                    return false;
+                }
+                const double scale = std::max({1.0, std::abs(a), std::abs(b)});
+                if (std::abs(a - b) > tolerance * scale)
+                {
+                    return false;
+                }
+            }
+            return true;
         }
     } // namespace
 
@@ -73,6 +121,7 @@ namespace ssp4sim::pre
 
         const uint64_t start = config.fmu.start_time;
         const int iterations = config.initialization.iterations;
+        const double tolerance = config.initialization.tolerance;
 
         for (std::size_t component : analysis.execution_order())
         {
@@ -98,7 +147,7 @@ namespace ssp4sim::pre
                 model->enter_init();
             }
 
-            std::vector<std::byte> previous;
+            OutputSnapshot previous;
             bool converged = false;
             for (int iteration = 0; iteration < iterations; ++iteration)
             {
@@ -108,8 +157,8 @@ namespace ssp4sim::pre
                     model->publish_initial_outputs(start);
                 }
 
-                auto current = output_signature(members, start);
-                if (iteration > 0 && current == previous)
+                auto current = capture_outputs(members, start);
+                if (iteration > 0 && is_stable(previous, current, tolerance))
                 {
                     converged = true;
                     break;
@@ -123,11 +172,12 @@ namespace ssp4sim::pre
                     "ssp4sim.pre.Initialization");
                 LOG_WARNING(log,
                             "[{func}] Cyclic component of {} models did not "
-                            "converge in {} iterations; frontier may be "
-                            "approximate",
+                            "converge in {} iterations within tolerance {}; "
+                            "frontier may be approximate",
                             __func__,
                             members.size(),
-                            iterations);
+                            iterations,
+                            tolerance);
             }
 
             for (auto *model : members)

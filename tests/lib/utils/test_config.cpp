@@ -1,4 +1,5 @@
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include "utils/config.hpp"
@@ -256,18 +257,30 @@ TEST_CASE("Initialization config parsing", "[config][initialization]")
             ssp4sim::SharedConfig::from_string(make_json(""));
         REQUIRE(config.initialization.method == "dependency");
         REQUIRE(config.initialization.iterations == 100);
+        REQUIRE(config.initialization.tolerance == Catch::Approx(1e-6));
     }
 
-    SECTION("Independent method and iterations are parsed")
+    SECTION("Independent method, iterations and tolerance are parsed")
     {
         const auto config = ssp4sim::SharedConfig::from_string(
             make_json(R"(,
                 "initialization": {
                     "method": "independent",
-                    "iterations": 25
+                    "iterations": 25,
+                    "tolerance": 1e-6
                 })"));
         REQUIRE(config.initialization.method == "independent");
         REQUIRE(config.initialization.iterations == 25);
+        REQUIRE(config.initialization.tolerance == Catch::Approx(1e-6));
+    }
+
+    SECTION("Non-positive initialization tolerance is rejected")
+    {
+        REQUIRE_THROWS_AS(
+            ssp4sim::SharedConfig::from_string(
+                make_json(R"(,
+                "initialization": { "tolerance": 0.0 })")),
+            std::runtime_error);
     }
 
     SECTION("Arbitrary method is preserved for the factory")

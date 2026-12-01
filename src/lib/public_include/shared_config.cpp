@@ -4,6 +4,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <cmath>
 #include <fstream>
 #include <stdexcept>
 #include <string>
@@ -38,10 +39,16 @@ namespace ssp4sim
         o.method = cfg.getOr("simulation.initialization.method",
                              std::string("dependency"));
         o.iterations = cfg.getOr("simulation.initialization.iterations", 100);
+        o.tolerance = cfg.getOr("simulation.initialization.tolerance", 1e-6);
         if (o.iterations < 1)
         {
             throw std::runtime_error(
                 "simulation.initialization.iterations must be at least 1");
+        }
+        if (!std::isfinite(o.tolerance) || o.tolerance <= 0.0)
+        {
+            throw std::runtime_error(
+                "simulation.initialization.tolerance must be positive and finite");
         }
         return o;
     }
