@@ -1001,6 +1001,7 @@ function signalMatches(entry, signal, filter) {
     signal.label,
     signal.group,
     signal.kind,
+    signal.causality,
     entry.info.label,
     (signal.path || []).join(' '),
   ]
@@ -1064,7 +1065,9 @@ function addSelectedToActiveTab() {
   for (const entry of state.runs.values()) {
     for (const name of entry.selected) {
       const signal = (entry.info.signals || []).find((item) => item.name === name);
-      if (!signal || signal.plottable === false) continue;
+      if (!signal || signal.plottable === false || signal.recorded === false) {
+        continue;
+      }
       if (addSignalToActiveTab(entry.info, signal)) added += 1;
     }
   }
@@ -1078,15 +1081,30 @@ function addSelectedToActiveTab() {
   }
 }
 
+function roleLabel(causality) {
+  if (!causality) return '';
+  const role = causality === 'calculatedParameter' ? 'parameter' : causality;
+  return role === 'input' || role === 'output' || role === 'parameter'
+    ? role
+    : '';
+}
+
 function renderSignalLeaf(entry, signal, leaf) {
   const row = el('label', 'tree-signal');
   row.title = signal.name;
+  const metadataOnly = signal.recorded === false;
   if (signal.plottable === false) row.classList.add('value-only');
+  if (metadataOnly) {
+    row.classList.add('metadata-only');
+    row.title = `${signal.name} (not recorded; metadata only)`;
+  }
 
   const box = document.createElement('input');
   box.type = 'checkbox';
-  box.checked = entry.selected.has(signal.name);
+  box.checked = metadataOnly ? false : entry.selected.has(signal.name);
+  if (metadataOnly) box.disabled = true;
   box.addEventListener('change', () => {
+    if (metadataOnly) return;
     if (box.checked) {
       entry.selected.add(signal.name);
       if (signal.plottable !== false) {
@@ -1111,7 +1129,13 @@ function renderSignalLeaf(entry, signal, leaf) {
 
   row.appendChild(box);
   row.appendChild(el('span', 'tree-signal-name', leaf));
-  if (signal.plottable === false) row.appendChild(el('span', 'tree-meta', 'value only'));
+  const role =
+    entry.info.kind === 'sqlite' ? roleLabel(signal.causality) : '';
+  if (role) row.appendChild(el('span', `tree-role ${role}`, role));
+  if (signal.plottable === false && !metadataOnly) {
+    row.appendChild(el('span', 'tree-meta', 'value only'));
+  }
+  if (metadataOnly) row.appendChild(el('span', 'tree-meta', 'not recorded'));
   return row;
 }
 
@@ -1394,7 +1418,14 @@ async function refreshValues() {
   const rows = [];
   try {
     for (const [runId, entry] of state.runs.entries()) {
-      const signals = Array.from(entry.selected);
+      const recorded = new Set(
+        (entry.info.signals || [])
+          .filter((signal) => signal.recorded !== false)
+          .map((signal) => signal.name),
+      );
+      const signals = Array.from(entry.selected).filter((name) =>
+        recorded.has(name),
+      );
       if (signals.length === 0) continue;
       try {
         const data = await getJSON(
@@ -1679,8 +1710,8 @@ async function pollLive(force) {
 }
 
 function runTimeEnd(entry) {
-  if (Number.isFinite(entry.info.time_end)) return entry.info.time_end;
   if (entry.info.live && Number.isFinite(state.simTime)) return state.simTime;
+  if (Number.isFinite(entry.info.time_end)) return entry.info.time_end;
   if (Number.isFinite(state.simTime)) return state.simTime;
   return null;
 }

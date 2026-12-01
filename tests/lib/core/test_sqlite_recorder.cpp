@@ -7,6 +7,7 @@
 
 #include <sqlite3.h>
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -651,4 +652,77 @@ TEST_CASE("T-007: Row-count match for SQLite events", "[DataRecorder][SQLite]")
 
     db.close();
     remove_if_exists(sqlite_path);
+}
+
+// ---------------------------------------------------------------------------
+// Description: Constructs the sink with a 1 ms periodic flush, writes one
+//              event, waits past the interval, writes a second; a separate
+//              reader must see one committed row before stop and two after.
+// Rationale:   Periodic wall-clock commits expose rows to live readers without
+//              waiting for the 10,000-row batch boundary.
+// ---------------------------------------------------------------------------
+TEST_CASE("T-008: SQLite periodic flush commits rows before stop", "[DataRecorder][SQLite]")
+{
+    const auto db_path = test_path("test_sqlite_periodic_flush.sqlite");
+    remove_if_exists(db_path);
+
+    SqliteWALRecorderSink sink(fs::temp_directory_path(), "test-uuid", db_path, false, 1'000'000);
+
+    SignalStorage storage(1, "Consumer.output");
+    storage.add_variable("Consumer.value", DataType::real, 1);
+    storage.allocate();
+
+    sink.on_storage_added(&storage);
+    sink.init();
+    sink.start();
+
+    const auto make_event = [&storage](std::size_t area, std::uint64_t timestamp)
+    {
+        NewDataEvent event;
+        event.storage = &storage;
+        event.area = area;
+        event.timestamp = timestamp;
+        event.buffer = storage.get_item(area, 0);
+        event.recorder_storage_index = 0;
+        return event;
+    };
+
+    const auto first_timestamp = 1ULL * sim_time::nanoseconds_per_second;
+    const std::size_t first_area = storage.push(first_timestamp);
+    const double first_value = 1.0;
+    std::memcpy(storage.get_item(first_area, 0), &first_value, sizeof(double));
+
+    REQUIRE_NOTHROW(sink.on_event(make_event(first_area, first_timestamp)));
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+
+    const auto second_timestamp = 2ULL * sim_time::nanoseconds_per_second;
+    const std::size_t second_area = storage.push(second_timestamp);
+    const double second_value = 2.0;
+    std::memcpy(storage.get_item(second_area, 0), &second_value, sizeof(double));
+
+    REQUIRE_NOTHROW(sink.on_event(make_event(second_area, second_timestamp)));
+
+    // Before stop: the periodic flush committed the first event; the second is
+    // still in an open transaction and must not be visible to a reader.
+    {
+        SqliteHelper db;
+        db.open(db_path);
+        const auto consumer_table = db.table_name_from_master(1, "Consumer", "output");
+        REQUIRE(db.row_count("SELECT * FROM " + quote_identifier(consumer_table) + ";") == 1);
+        db.close();
+    }
+
+    REQUIRE_NOTHROW(sink.stop());
+
+    // After stop: the final commit exposes both rows.
+    {
+        SqliteHelper db;
+        db.open(db_path);
+        const auto consumer_table = db.table_name_from_master(1, "Consumer", "output");
+        REQUIRE(db.row_count("SELECT * FROM " + quote_identifier(consumer_table) + ";") == 2);
+        db.close();
+    }
+
+    remove_if_exists(db_path);
 }

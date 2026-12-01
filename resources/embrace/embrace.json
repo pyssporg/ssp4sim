@@ -21,16 +21,16 @@
         },
         "recording": {
             "csv": {
-                "enable": true,
+                "enable": false,
                 "interval": 0.0,
                 "flush_interval": 0.2
             },
-            
             "sqlite": {
-                "enable": false
+                "enable": true,
+                "flush_interval": 0.2
             },
             "wait_for": true,
-            "record_inputs": false
+            "record_inputs": true
         },
         "log": {
             "fmu": false,

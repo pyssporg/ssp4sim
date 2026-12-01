@@ -187,3 +187,26 @@ def test_signal_paths_are_hierarchical(tmp_path: Path) -> None:
         "consumerFeed",
         "X[1]",
     ]
+
+
+def test_roles_sidecar_does_not_affect_csv_sources(tmp_path: Path) -> None:
+    path = tmp_path / "run.csv"
+    _write(path, "time,Plant.y,Plant.u\n0.0, 1.0, 2.0\n")
+    _write(
+        tmp_path / "start_values.csv",
+        "3, Plant.y, 0\n"
+        "2, Plant.u, 0\n"
+        "0, Plant.kp, 5\n"
+        "1, Plant.calc, 6\n"
+        "2, Plant.unrecorded, 1\n",
+    )
+
+    signals = {signal.name: signal for signal in CsvResultSource(path).signals()}
+
+    # CSV artifacts carry no role metadata, so the sidecar is ignored.
+    assert set(signals) == {"Plant.y", "Plant.u"}
+    assert signals["Plant.y"].causality == ""
+    assert signals["Plant.u"].causality == ""
+    assert signals["Plant.y"].recorded is True
+    assert signals["Plant.u"].recorded is True
+    assert all(not signal.name.startswith("param:") for signal in signals.values())

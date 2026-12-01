@@ -150,14 +150,18 @@ dot for new events. Per-tick `time` events are not written to the console.
 
 ## Variable Selection And Overrides
 
-Signals are grouped as **run → model → storage → signal**. Opening a run fetches
-its signal metadata once; the two-second discovery poll omits it, so a large run
-list does not resend every signal name. The tree is lazy:
-models and storages collapse, a deep group renders at most 200 leaves and offers
-"Show more", and the search box filters across the full path, name, label,
-group, and kind while auto-expanding matches. **Selected only** narrows the tree
-to the current selection. Checking a signal adds it to the active plot
-immediately and to the values table. Unchecking it in the tree removes it from
+Signals are grouped as **run → model → storage → signal**. SQLite runs also show
+a compact role badge (`input`, `output`, or `parameter`; `calculatedParameter` is
+shown as `parameter`) read from `start_values.csv`. CSV runs stay role-neutral
+because their artifact does not carry role metadata.
+Opening a run fetches its signal metadata once; the two-second discovery poll
+omits it, so a large run list does not resend every signal name. The tree is
+lazy: models and storages collapse, a deep group renders at most 200 leaves and
+offers "Show more", and the search box filters across the full path, name,
+label, group, kind, and causality while auto-expanding matches. **Selected only**
+narrows the tree to the current selection. Checking a signal adds it to the
+active plot immediately and to the values table. Unchecking it in the tree
+removes it from
 every plot tab and the Values panel. The legend × removes it from the active tab
 only and leaves it selected while another tab still plots it; the Values row ×
 removes it everywhere. Clear selection clears every plot and the whole
@@ -198,6 +202,16 @@ engine:
 - **SQLite** (`SqliteWALRecorderSink`): one table per storage area named
   `I<run_id>_<model>_<storage>`, with `timestamp_ns` and `simulation_time_s`.
   Tables have no indexes; time-window queries scan.
+- **`start_values.csv`** beside a SQLite artifact supplies each connector's FMI
+  causality; when it is absent, SQLite falls back to the `input`/`output` storage
+  suffix. Parameters and their metadata-only rows are read from this file only:
+  they have no recorded time series. CSV sources do not read the sidecar.
+
+The bundled `resources/embrace/embrace.json` records SQLite so the signal tree
+can show FMI roles and parameter rows; it sets a 0.2 s flush interval and records
+inputs. SQLite is readable while a run is in progress (WAL): the sink commits
+periodically (`simulation.recording.sqlite.flush_interval`, default 1 s) and
+whenever 10,000 rows accumulate, so live plots advance at a bounded cadence.
 
 For smooth realtime plots, prefer CSV with a wall-clock flush interval:
 
@@ -211,16 +225,11 @@ For smooth realtime plots, prefer CSV with a wall-clock flush interval:
 }
 ```
 
-The default `flush_interval` is 1 s; the bundled
-`resources/embrace/embrace.json` sets 0.2 s for snappier plots. With an explicit
-`0`, CSV rows sit in a 500-row ring and only reach disk when the ring wraps (or
-the run stops), so a live plot advances in ~500-row chunks and can look frozen
-even though the simulation is still running. A paced `speed` (for example
-`1.0`) makes updates observable in real time.
-
-SQLite is readable while a run is in progress (WAL), but the sink commits every
-10,000 inserted rows, so SQLite is the better choice for post-run queries and
-run comparison, not for smooth live updates.
+The default `flush_interval` is 1 s. With an explicit `0`, CSV rows sit in a
+500-row ring and only reach disk when the ring wraps (or the run stops), so a
+live plot advances in ~500-row chunks and can look frozen even though the
+simulation is still running. A paced `speed` (for example `1.0`) makes updates
+observable in real time.
 
 The daemon publishes a per-run `session_id` and absolute artifact paths in
 `state` and `done`; this is identity for the active run, not a full run
@@ -253,6 +262,10 @@ package (or its dependencies) to run them.
 
 - Configuration and parameters are startup-only; the daemon has no set-parameter
   command. Edit the JSON and `reset`, or restart the daemon.
+- In SQLite runs, parameters are listed in the signal tree from
+  `start_values.csv`, but they are not recorded or plottable: the row shows
+  `not recorded`, its checkbox is disabled, and the Values panel never requests a
+  series for it. CSV runs have no parameter rows.
 - There is no single-step command over the daemon.
 - Three run modes: `--run CONFIG` spawns a private `ssp4simd`, leaves the run
   `initialized` for the GUI Start button, and shuts the daemon down on exit (it

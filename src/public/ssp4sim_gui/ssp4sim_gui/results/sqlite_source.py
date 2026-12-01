@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from .base import RunInfo, Series, SignalInfo, Value
+from .roles import load_roles, parameter_signals
 
 
 class SqliteResultError(RuntimeError):
@@ -108,6 +109,7 @@ class SqliteResultSource:
         self._info_cache: Optional[RunInfo] = None
         self._info_key: Optional[object] = None
         self._info_at = 0.0
+        self._roles = load_roles(self.path)
         # A read-only WAL connection may create an empty ``-wal`` sidecar. Only
         # that pre-existing sidecar (or one carrying data) means a live writer.
         self._wal_was_present = Path(str(self._resolved) + "-wal").exists()
@@ -182,7 +184,8 @@ class SqliteResultSource:
         with self._lock:
             if self._signals_cache is not None:
                 return list(self._signals_cache)
-            result: List[SignalInfo] = []
+            recorded: List[SignalInfo] = []
+            qualified_names: List[str] = []
             for table in sorted(self._tables):
                 for column in self._tables[table]:
                     name = "{}.{}".format(table, column.name)
@@ -197,7 +200,15 @@ class SqliteResultSource:
                     parts = suffix.split("_")
                     model = parts[0] or "signals"
                     storage = "_".join(parts[1:]) or model
-                    result.append(
+                    qualified = "{}.{}".format(model, column.name)
+                    causality = self._roles.get(qualified, "")
+                    if not causality:
+                        if storage.endswith("input"):
+                            causality = "input"
+                        elif storage.endswith("output"):
+                            causality = "output"
+                    qualified_names.append(qualified)
+                    recorded.append(
                         SignalInfo(
                             name=name,
                             label=name,
@@ -205,8 +216,11 @@ class SqliteResultSource:
                             group=table,
                             plottable=column.kind != "string",
                             path=[model, storage, column.name],
+                            causality=causality,
+                            recorded=True,
                         )
                     )
+            result = recorded + parameter_signals(self._roles, qualified_names)
             self._signals_cache = result
             return list(result)
 

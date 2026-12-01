@@ -155,6 +155,13 @@ namespace ssp4sim
             {
                 sqlite.file = std::filesystem::path(working_dir / file_str);
             }
+
+            const auto sqlite_flush_interval_s = cfg.getOr("simulation.recording.sqlite.flush_interval", 1.0);
+            if (sqlite_flush_interval_s < 0.0)
+            {
+                throw std::runtime_error("simulation.recording.sqlite.flush_interval must be greater than or equal to zero");
+            }
+            sqlite.flush_interval = utils::time::s_to_ns(sqlite_flush_interval_s);
         }
         wait_for_recorder = cfg.getOr("simulation.recording.wait_for", false);
         record_inputs = cfg.getOr("simulation.recording.record_inputs", false);

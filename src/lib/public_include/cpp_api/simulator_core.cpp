@@ -171,7 +171,7 @@ namespace ssp4sim
 
             if (p->conf->sqlite.enable)
             {
-                p->recorder->add_sink(std::make_unique<signal::SqliteWALRecorderSink>(p->conf->working_dir, p->session_uuid, p->conf->sqlite.file, p->conf->record_derivatives));
+                p->recorder->add_sink(std::make_unique<signal::SqliteWALRecorderSink>(p->conf->working_dir, p->session_uuid, p->conf->sqlite.file, p->conf->record_derivatives, p->conf->sqlite.flush_interval));
             }
         }
 

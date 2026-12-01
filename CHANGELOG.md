@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- GUI signal tree role badges for SQLite runs: rows show `input`, `output`, or
+  `parameter` from `start_values.csv` FMI causality metadata
+  (`calculatedParameter` is shown as `parameter`). SQLite parameters are listed
+  as metadata-only rows with a disabled checkbox and `not recorded`; they are
+  not recorded or plottable, and the Values panel requests only recorded series.
+  CSV runs show no role badges or parameter rows because their artifact does not
+  carry role metadata.
 - GUI plot legend/toggle strip moved above the canvas as a scrollable flow row,
   so it no longer overlays the x-axis or the plotted data.
 - GUI history and selection sync: adding a plotted signal loads its full history,
@@ -91,6 +98,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   downgrade a live run, and every state poll restarts the live timer. Follow is
   on by default so the view tracks new samples (all history unless a Window is
   set); pan/zoom cancels it.
+- SQLite recording now commits periodically (`recording.sqlite.flush_interval`,
+  default 1 s, `0` disables), alongside the 10,000-row batch boundary and the
+  final stop commit, so live GUI plots update at a bounded cadence. The GUI live
+  window now takes the end time from the current simulation time instead of the
+  SQLite `info()` cache (2 s), which previously made SQLite plots look sporadic.
+  The bundled embrace config sets a 0.2 s SQLite flush and records inputs.
 - `ssp4simd` is always built; the `SSP4SIM_BUILD_SERVER` option is removed
   (the daemon is POSIX/Linux-only).
 - Run-control posting now lives in `Simulator`; `SimulationRuntime` only

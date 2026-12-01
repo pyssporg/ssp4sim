@@ -130,6 +130,7 @@ namespace ssp4sim
         {
             bool enable = false;
             std::optional<std::filesystem::path> file;
+            uint64_t flush_interval = 1'000'000'000;  // ns, periodic commit every 1 s; 0 disables
         };
         SqliteRecordingConfig sqlite;
 

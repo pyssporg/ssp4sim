@@ -12,6 +12,9 @@ On-disk facts that implementations must honour (from the engine sources):
 * SQLite: one table per storage area named ``I<run_id>_<model>_<storage>`` with
   ``timestamp_ns`` and ``simulation_time_s`` columns; other columns are the
   variables; no indexes; WAL mode allows concurrent readers.
+* ``start_values.csv`` beside the artifact records every connector's FMI
+  causality as ``causality_int, qualified.name, value``; parameters are listed
+  there even though they are not recorded as time series.
 
 Sources must be read-only. They never write to the artifact.
 """
@@ -25,7 +28,13 @@ from typing import Any, List, Optional, Protocol, Sequence, runtime_checkable
 
 @dataclass(frozen=True)
 class SignalInfo:
-    """One value column inside a run."""
+    """One value column or metadata-only connector inside a run.
+
+    ``causality`` is the FMI connector role (``"input"``, ``"output"``,
+    ``"parameter"``, ``"calculatedParameter"``, ``"local"``, ``"independent"``,
+    or an empty string when unknown). ``recorded`` is ``False`` for a parameter that is
+    listed from ``start_values.csv`` but has no time series in the artifact.
+    """
 
     name: str          # stable source-local key, unique within the run
     label: str         # human-readable, e.g. "Consumer.outletTemp"
@@ -33,6 +42,8 @@ class SignalInfo:
     group: str = ""    # grouping label, e.g. "Consumer.output"
     plottable: bool = True
     path: List[str] = field(default_factory=list)  # run-relative hierarchy, leaf last
+    causality: str = ""    # FMI connector role; "" when unknown
+    recorded: bool = True  # False for metadata-only parameter rows
 
 
 @dataclass(frozen=True)

@@ -152,14 +152,14 @@ class CsvResultSource:
                 return []
             if self._signals_cache is not None:
                 return list(self._signals_cache)
-            result: List[SignalInfo] = []
+            recorded: List[SignalInfo] = []
             for index, name in enumerate(self._header):
                 if index == self._time_index:
                     continue
                 kind = _infer_kind(_sample_column(self._rows, index))
                 path = [segment for segment in name.split(".") if segment] or [name]
                 group = ".".join(path[:-1])
-                result.append(
+                recorded.append(
                     SignalInfo(
                         name=name,
                         label=name,
@@ -169,9 +169,10 @@ class CsvResultSource:
                         path=path,
                     )
                 )
+            result = recorded
             # Do not cache a header-only inference: kinds become known once
             # samples exist, and an "unknown" cache would coerce numbers to text.
-            if all(signal.kind != "unknown" for signal in result):
+            if all(signal.kind != "unknown" for signal in recorded):
                 self._signals_cache = result
             return list(result)
 

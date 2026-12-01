@@ -17,8 +17,12 @@ See [`executor_timing_analysis.md`](executor_timing_analysis.md) for the follow-
 | Jacobi parallel | yes (method 1) | yes (method 1) |
 | Loop sub-steps | n/a | `linear`, 4 sub-steps per macro step (the 4-node SCC; the legacy `sub_step` key is no longer read by `la2`) |
 | Forward derivatives | true | true |
-| SQLite | disabled | enabled |
+| SQLite | disabled in the measurement run; current `embrace.json` enables it | enabled |
 | Working dir | `./wd/embrace` | `./wd/embrace_loop_aware` |
+
+The measurements below used CSV recording. The current `embrace.json` enables
+SQLite, disables CSV, sets a 0.2 s SQLite flush, and records inputs so the GUI
+can show input/output/parameter roles from the database run.
 
 ## Performance
 

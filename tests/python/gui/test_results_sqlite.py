@@ -248,3 +248,73 @@ def test_close_is_idempotent(tmp_path: Path) -> None:
     source = SqliteResultSource(path)
     source.close()
     source.close()
+
+
+def test_roles_set_causality_and_append_parameter_only_rows(tmp_path: Path) -> None:
+    path = _shared_database(tmp_path)
+    (tmp_path / "start_values.csv").write_text(
+        "3, Consumer.y, 0\n"
+        "2, Consumer.count, 0\n"
+        "0, Consumer.kP, 1\n"
+        "1, Consumer.calc, 2\n"
+        "2, Consumer.unrecorded, 3\n",
+        encoding="utf-8",
+    )
+    source = SqliteResultSource(path, run_id=1)
+
+    signals = {signal.name: signal for signal in source.signals()}
+
+    assert signals["I1_Consumer_output.y"].causality == "output"
+    assert signals["I1_Consumer_output.y"].recorded is True
+    assert signals["I1_Consumer_output.count"].causality == "input"
+    # No role entry: the storage suffix supplies the role.
+    assert signals["I1_Consumer_output.name"].causality == "output"
+    assert "Consumer.unrecorded" not in signals
+
+    kp = signals["param:Consumer.kP"]
+    assert kp.label == "Consumer.kP"
+    assert kp.kind == "unknown"
+    assert kp.group == "Consumer.parameters"
+    assert kp.plottable is False
+    assert kp.path == ["Consumer", "parameters", "kP"]
+    assert kp.recorded is False
+    assert kp.causality == "parameter"
+    assert signals["param:Consumer.calc"].recorded is False
+    source.close()
+
+
+def test_causality_falls_back_to_the_storage_suffix(tmp_path: Path) -> None:
+    path = tmp_path / "suffix.sqlite"
+    connection = sqlite3.connect(path)
+    try:
+        connection.execute(
+            "CREATE TABLE ssp4sim_run_counter (run_id INTEGER PRIMARY KEY)"
+        )
+        connection.execute("INSERT INTO ssp4sim_run_counter (run_id) VALUES (1)")
+        connection.execute(
+            'CREATE TABLE "I1_Model_input" ('
+            '"timestamp_ns" INTEGER NOT NULL, '
+            '"simulation_time_s" REAL NOT NULL, '
+            '"u" REAL NOT NULL)'
+        )
+        connection.execute(
+            'CREATE TABLE "I1_Model_output" ('
+            '"timestamp_ns" INTEGER NOT NULL, '
+            '"simulation_time_s" REAL NOT NULL, '
+            '"y" REAL NOT NULL)'
+        )
+        connection.execute('INSERT INTO "I1_Model_input" VALUES (1, 0.0, 1.0)')
+        connection.execute('INSERT INTO "I1_Model_output" VALUES (1, 0.0, 2.0)')
+        connection.commit()
+    finally:
+        connection.close()
+
+    source = SqliteResultSource(path)
+    signals = {signal.name: signal for signal in source.signals()}
+
+    assert signals["I1_Model_input.u"].causality == "input"
+    assert signals["I1_Model_output.y"].causality == "output"
+    assert signals["I1_Model_input.u"].recorded is True
+    assert signals["I1_Model_output.y"].recorded is True
+    assert all(not signal.name.startswith("param:") for signal in source.signals())
+    source.close()

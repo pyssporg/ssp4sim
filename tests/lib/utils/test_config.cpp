@@ -139,6 +139,70 @@ TEST_CASE("Config tests", "[config]")
         REQUIRE(shared_config.csv.flush_interval == 0);
     }
 
+    SECTION("SQLite flush interval defaults to 1.0 s")
+    {
+        auto *log = ssp4cpp::utils::log::simple_logger();
+        const auto shared_config = ssp4sim::SharedConfig::from_string(R"json({
+            "simulation": {
+                "ssp": "./fake.ssp",
+                "start_time": 0.0,
+                "stop_time": 1.0,
+                "timestep": 0.1,
+                "tolerance": 1e-6,
+                "recording": {
+                    "csv": { "enable": false },
+                    "sqlite": { "enable": true }
+                }
+            }
+        })json", log);
+
+        REQUIRE(shared_config.sqlite.flush_interval == ssp4sim::utils::time::s_to_ns(1.0));
+    }
+
+    SECTION("SQLite flush interval can be set explicitly")
+    {
+        auto *log = ssp4cpp::utils::log::simple_logger();
+        const auto shared_config = ssp4sim::SharedConfig::from_string(R"json({
+            "simulation": {
+                "ssp": "./fake.ssp",
+                "start_time": 0.0,
+                "stop_time": 1.0,
+                "timestep": 0.1,
+                "tolerance": 1e-6,
+                "recording": {
+                    "csv": { "enable": false },
+                    "sqlite": {
+                        "enable": true,
+                        "flush_interval": 0.25
+                    }
+                }
+            }
+        })json", log);
+
+        REQUIRE(shared_config.sqlite.flush_interval == ssp4sim::utils::time::s_to_ns(0.25));
+    }
+
+    SECTION("SQLite flush interval rejects negative values")
+    {
+        auto *log = ssp4cpp::utils::log::simple_logger();
+        REQUIRE_THROWS(ssp4sim::SharedConfig::from_string(R"json({
+            "simulation": {
+                "ssp": "./fake.ssp",
+                "start_time": 0.0,
+                "stop_time": 1.0,
+                "timestep": 0.1,
+                "tolerance": 1e-6,
+                "recording": {
+                    "csv": { "enable": false },
+                    "sqlite": {
+                        "enable": true,
+                        "flush_interval": -0.1
+                    }
+                }
+            }
+        })json", log));
+    }
+
     SECTION("Recording config can be disabled")
     {
         auto *log = ssp4cpp::utils::log::simple_logger();

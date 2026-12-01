@@ -345,6 +345,9 @@ def test_history_load_and_selection_sync_contract() -> None:
         script.index("function runTimeEnd(") : script.index("function normalizeEvent(")
     ]
     assert "function runTimeEnd(entry)" in poll_fn
+    assert poll_fn.index("entry.info.live && Number.isFinite(state.simTime)") < poll_fn.index(
+        "Number.isFinite(entry.info.time_end)"
+    ), "live runTimeEnd must prefer current state.simTime over cached info.time_end"
     assert "const rolling = state.follow && state.windowSec > 0;" in poll_fn
     assert "const end = runTimeEnd(entry);" in poll_fn
     assert "Math.max(after, minCursor)" in poll_fn, (
@@ -396,3 +399,46 @@ def test_plot_legend_sits_above_the_canvas() -> None:
     css = CSS.read_text(encoding="utf-8")
     legend = css[css.index(".legend {") : css.index(".legend:empty")]
     assert "position: absolute" not in legend, "legend must not overlay the plot"
+
+
+def test_signal_role_badge_and_metadata_only_contract() -> None:
+    script = APP.read_text(encoding="utf-8")
+    css = CSS.read_text(encoding="utf-8")
+
+    assert "signal.causality" in script
+    leaf = script[
+        script.index("function renderSignalLeaf(") : script.index(
+            "function renderSignalTree("
+        )
+    ]
+    assert "entry.info.kind === 'sqlite'" in leaf, (
+        "role badges must be scoped to SQLite runs"
+    )
+    assert "tree-role ${role}" in leaf, "the leaf must render a role badge"
+    assert "box.disabled = true" in leaf, "a metadata-only row must be disabled"
+    assert "metadata-only" in leaf
+    assert "'not recorded'" in leaf
+
+    add_fn = script[
+        script.index("function addSelectedToActiveTab(") : script.index(
+            "function renderSignalLeaf("
+        )
+    ]
+    assert "signal.recorded === false" in add_fn, (
+        "metadata-only rows must not be plotted"
+    )
+
+    refresh_fn = script[
+        script.index("async function refreshValues(") : script.index(
+            "function createValueRow("
+        )
+    ]
+    assert "recorded.has(name)" in refresh_fn, (
+        "values must request only recorded signals"
+    )
+
+    assert ".tree-role" in css
+    assert ".tree-role.input" in css
+    assert ".tree-role.output" in css
+    assert ".tree-role.parameter" in css
+    assert ".tree-signal.metadata-only" in css

@@ -33,8 +33,10 @@ namespace ssp4sim::signal
         bool initialized = false;
         bool stopped = false;
         bool record_derivatives = false;
+        uint64_t flush_interval = 0;       // ns, periodic commit period; 0 disables
+        uint64_t last_flush_wall_ns = 0;   // wall-clock ns of last periodic commit
 
-        SqliteWALRecorderSink(std::filesystem::path working_dir, std::string session_uuid, std::optional<std::filesystem::path> file_override, bool record_derivatives = false);
+        SqliteWALRecorderSink(std::filesystem::path working_dir, std::string session_uuid, std::optional<std::filesystem::path> file_override, bool record_derivatives = false, uint64_t flush_interval = 0);
         ~SqliteWALRecorderSink() override;
 
         void on_storage_added(const SignalStorage *storage) override;

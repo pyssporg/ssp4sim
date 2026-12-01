@@ -29,12 +29,13 @@ namespace ssp4sim::signal
         }
     }
 
-    SqliteWALRecorderSink::SqliteWALRecorderSink(std::filesystem::path working_dir, std::string session_uuid, std::optional<std::filesystem::path> file_override, bool record_derivatives)
+    SqliteWALRecorderSink::SqliteWALRecorderSink(std::filesystem::path working_dir, std::string session_uuid, std::optional<std::filesystem::path> file_override, bool record_derivatives, uint64_t flush_interval)
         : log(ssp4cpp::utils::log::make_logger("ssp4sim.signal.SqliteWALRecorderSink")),
           working_dir(std::move(working_dir)),
           session_uuid(std::move(session_uuid)),
           file_override(std::move(file_override)),
-          record_derivatives(record_derivatives)
+          record_derivatives(record_derivatives),
+          flush_interval(flush_interval)
     {
         LOG_DEBUG(log, "[{func}] Working dir {dir}", __func__, this->working_dir.string());
     }
@@ -315,6 +316,24 @@ namespace ssp4sim::signal
             return;
         }
 
+        if (flush_interval > 0)
+        {
+            const auto now_ns = utils::time::time_now_ns();
+            if (last_flush_wall_ns == 0)
+            {
+                last_flush_wall_ns = now_ns;
+            }
+            else if (insert_count > 0 && now_ns - last_flush_wall_ns >= flush_interval)
+            {
+                commit_transaction("Failed to commit periodic transaction");
+                last_flush_wall_ns = now_ns;
+                if (disabled)
+                {
+                    return;
+                }
+            }
+        }
+
         if (insert_count == 0)
         {
             begin_transaction();
@@ -390,6 +409,7 @@ namespace ssp4sim::signal
             if (insert_count >= commit_interval)
             {
                 commit_transaction("Failed to commit transaction");
+                last_flush_wall_ns = utils::time::time_now_ns();
             }
         }
         catch (const std::exception &e)
