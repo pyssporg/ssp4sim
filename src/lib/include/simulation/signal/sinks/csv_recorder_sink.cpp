@@ -202,7 +202,14 @@ namespace ssp4sim::signal
         }
         else
         {
-            if (recording_interval > 0 && has_recorded_timestamp && event.timestamp >= last_recorded_timestamp && event.timestamp - last_recorded_timestamp < recording_interval)
+            // Keep the CSV time-ordered even when a sub-stepping or parallel
+            // executor reports a macro-step boundary before its sub-steps.
+            // Events at or before the last recorded timestamp are stale for
+            // this recording interval; later ones must be at least one
+            // interval ahead.
+            if (recording_interval > 0 && has_recorded_timestamp &&
+                (event.timestamp <= last_recorded_timestamp ||
+                 event.timestamp - last_recorded_timestamp < recording_interval))
             {
                 return;
             }
