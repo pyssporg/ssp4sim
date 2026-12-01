@@ -32,6 +32,9 @@ const state = {
   simState: 'unknown',
   simTime: 0,
   speed: 0,
+  speedDraft: '1.0',
+  speedDirty: false,
+  speedTouched: false,
   sessionId: null,
   backend: null,
   backendConnected: null,
@@ -211,9 +214,20 @@ function updateSpeedUi() {
   const node = $('speed-readout');
   if (node) node.textContent = unlimited ? 'unlimited' : `${speed.toFixed(1)}×`;
   const input = $('speed-input');
-  if (input && document.activeElement !== input) {
-    input.value = unlimited ? '0' : String(speed);
+  if (!input) return;
+  if (document.activeElement === input || state.speedDirty) {
+    if (state.speedDraft !== null) input.value = state.speedDraft;
+    return;
   }
+  if (speed > 0) {
+    state.speedDraft = String(speed);
+  } else if (!state.speedTouched) {
+    // Keep a useful starting point when the engine is unlimited.
+    state.speedDraft = '1.0';
+  } else {
+    state.speedDraft = '0';
+  }
+  input.value = state.speedDraft;
 }
 
 function updateSignalCount() {
@@ -567,14 +581,18 @@ async function sendCommand(cmd, extra) {
   }
 }
 
-function setSpeedFromInput() {
-  const raw = ($('speed-input')?.value || '').trim();
+async function setSpeedFromInput() {
+  const raw = String(state.speedDraft ?? '').trim();
   const speed = Number(raw);
   if (raw === '' || !Number.isFinite(speed) || speed < 0) {
     showToast('Speed must be a non-negative number.', true);
     return;
   }
-  void sendCommand('set_speed', { speed });
+  const result = await sendCommand('set_speed', { speed });
+  if (result === undefined) return;
+  state.speedTouched = true;
+  state.speedDirty = false;
+  state.speedDraft = raw;
 }
 
 function activeTab() {
@@ -2077,11 +2095,15 @@ function wireUi() {
   $('btn-resume')?.addEventListener('click', () => void sendCommand('resume'));
   $('btn-stop')?.addEventListener('click', () => void sendCommand('stop'));
   $('btn-reset')?.addEventListener('click', () => void sendCommand('reset'));
-  $('btn-set-speed')?.addEventListener('click', setSpeedFromInput);
+  $('btn-set-speed')?.addEventListener('click', () => void setSpeedFromInput());
+  $('speed-input')?.addEventListener('input', (evt) => {
+    state.speedDraft = String(evt.target.value ?? '');
+    state.speedDirty = true;
+  });
   $('speed-input')?.addEventListener('keydown', (evt) => {
     if (evt.key === 'Enter') {
       evt.preventDefault();
-      setSpeedFromInput();
+      void setSpeedFromInput();
     }
   });
 
@@ -2158,6 +2180,9 @@ function wireUi() {
 
 async function boot() {
   state.speed = 0;
+  state.speedDraft = '1.0';
+  state.speedDirty = false;
+  state.speedTouched = false;
   updateSpeedUi();
   wireUi();
   updateControlUi();

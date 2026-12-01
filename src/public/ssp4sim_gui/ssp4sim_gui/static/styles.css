@@ -223,7 +223,7 @@ button {
   flex: none;
   display: flex;
   gap: 5px;
-  margin: 0;
+  margin: 0 0 0 6px;
 }
 
 #control-card #btn-reset {

@@ -35,13 +35,27 @@ def test_plot_window_and_value_remove_contract():
     assert "applyBtn.focus();" in script
 
 
-def test_speed_starts_as_unlimited():
+def test_speed_suggests_realtime_and_keeps_typed_input():
     html = INDEX.read_text(encoding="utf-8")
     script = APP.read_text(encoding="utf-8")
     assert 'id="speed-readout" class="speed-readout">unlimited<' in html
-    assert 'id="speed-input"' in html and 'value="0"' in html
+    assert 'id="speed-input"' in html and 'value="1.0"' in html
     assert "speed: 0," in script
+    assert "speedDraft: '1.0'," in script
+    assert "state.speedDirty = true;" in script
+    assert "String(state.speedDraft ?? '').trim()" in script
     assert "'unlimited'" in script
+
+
+def test_speed_control_has_gap_before_start_buttons():
+    css = CSS.read_text(encoding="utf-8")
+    block = css[
+        css.index("#control-card .button-grid {") : css.index(
+            "#control-card #btn-reset {"
+        )
+    ]
+    assert "margin: 0 0 0 6px;" in block
+
 
 EXPECTED_IDS = {
     "topbar",

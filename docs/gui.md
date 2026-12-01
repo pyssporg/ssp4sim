@@ -276,8 +276,9 @@ package (or its dependencies) to run them.
   the in-tree build path `build/src/public/ssp4sim_server/ssp4simd`; the
   private daemon inherits the GUI's working directory, so relative
   `ssp`/`working_dir`/CSV paths resolve against where you launched `ssp4sim-gui`.
-- Engine speed `0` means as fast as possible and is shown as `unlimited`; the
-  speed box starts at `0`. Entering `0` keeps that behavior.
+- Engine speed `0` means as fast as possible and is shown as `unlimited`. The
+  speed box suggests `1.0` (realtime) while the engine is unlimited; type a
+  value and press Set or Enter to apply it. Entering `0` keeps unlimited.
 - One active simulation per daemon.
 - Engine overrides need an explicit `(side, model, name)` target; per-row Apply
   derives an output target from the signal path. The GUI has no target-discovery

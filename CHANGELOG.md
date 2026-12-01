@@ -32,7 +32,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `$SSP4SIM_DAEMON`, else `ssp4simd` on `PATH`, else the in-tree build path. The
   spawned daemon inherits the GUI's working directory so cwd-relative config
   paths resolve normally. The speed readout shows `unlimited` for the engine
-  default speed `0` instead of `1`.
+  default speed `0`; the speed input suggests `1.0` for realtime and preserves
+  typed values until Set or Enter.
 - GUI override and state controls: each numeric Values row applies engine-side
   `set_override`/`clear_override` to its derived output target (no local plot
   transform) and refreshes the Active overrides list from `list_overrides`; the
