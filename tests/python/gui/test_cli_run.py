@@ -164,6 +164,18 @@ def test_spawn_daemon_argv_cwd_and_temp_socket(monkeypatch, tmp_path):
     assert captured["cwd"] is None
 
 
+def test_live_flush_warning():
+    missing = {"recording": {"csv": {"enable": True}}}
+    disabled_flush = {"recording": {"csv": {"enable": True, "flush_interval": 0}}}
+    paced = {"recording": {"csv": {"enable": True, "flush_interval": 0.2}}}
+    disabled = {"recording": {"csv": {"enable": False}}}
+
+    assert cli._live_flush_warning(missing) is None
+    assert "explicitly 0" in cli._live_flush_warning(disabled_flush)
+    assert cli._live_flush_warning(paced) is None
+    assert cli._live_flush_warning(disabled) is None
+
+
 def test_config_roots_resolve_relative_to_process_cwd(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
     config = tmp_path / "elsewhere" / "config.json"

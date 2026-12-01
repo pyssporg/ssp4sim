@@ -44,8 +44,29 @@ def _read_simulation(config: Path) -> Dict[str, Any]:
     simulation = document.get("simulation", {}) if isinstance(document, dict) else {}
     if not isinstance(simulation, dict):
         return {}
-    keys = ("ssp", "start_time", "stop_time", "timestep", "working_dir", "speed")
+    keys = (
+        "ssp",
+        "start_time",
+        "stop_time",
+        "timestep",
+        "working_dir",
+        "speed",
+        "recording",
+    )
     return {key: simulation[key] for key in keys if key in simulation}
+
+
+def _live_flush_warning(simulation: Dict[str, Any]) -> Optional[str]:
+    recording = simulation.get("recording")
+    csv = recording.get("csv") if isinstance(recording, dict) else None
+    if not isinstance(csv, dict) or csv.get("enable", True) is False:
+        return None
+    if "flush_interval" not in csv or csv.get("flush_interval"):
+        return None
+    return (
+        "recording.csv.flush_interval is explicitly 0; live CSV plots may "
+        "stall until about 500 rows are buffered."
+    )
 
 
 def _config_roots(config: Path, simulation: Dict[str, Any]) -> List[Path]:
@@ -227,6 +248,9 @@ def main(argv: Optional[List[str]] = None) -> None:
     roots: List[Path] = list(args.results_dir)
     if config:
         simulation = _read_simulation(config)
+        warning = _live_flush_warning(simulation)
+        if warning:
+            print(f"ssp4sim-gui: warning: {warning}", file=sys.stderr)
         roots.extend(_config_roots(config, simulation))
     if not roots:
         roots = [Path.cwd()]

@@ -42,7 +42,6 @@ const state = {
   treeExpanded: new Set(),
   treeLimits: new Map(),
   selectedOnly: false,
-  overrides: new Map(),
   valueRows: new Map(),
   dockTab: 'values',
   consoleUnread: false,
@@ -342,8 +341,8 @@ async function applySnapshot(data, options = {}) {
       if (finished) {
         renderRunsList();
         renderOpenRuns();
-        ensureLiveTimer();
       }
+      ensureLiveTimer();
     }
     return true;
   }
@@ -531,6 +530,8 @@ async function refreshState() {
     log(`state poll failed: ${errText(err)}`, 'err');
   } finally {
     state.stateInFlight = false;
+    // A discovery poll can downgrade a live run; restart tailing from state.
+    ensureLiveTimer();
   }
 }
 
@@ -544,14 +545,16 @@ async function sendCommand(cmd, extra) {
     const data = await postJSON('/api/command', payload);
     if (data && data.ok === false) {
       showToast(`${cmd}: ${errText(data.error)}`, true);
-      return;
+      return undefined;
     }
     log(`cmd ${cmd} ok`, 'ok');
     applyState(data);
     if (data && data.data && typeof data.data === 'object') applyState(data.data);
     void refreshState();
+    return data;
   } catch (err) {
     showToast(`${cmd}: ${errText(err)}`, true);
+    return undefined;
   }
 }
 
@@ -802,79 +805,100 @@ function selectRun(runId) {
   renderOpenRuns();
 }
 
-const OVERRIDE_STORAGE_KEY = 'ssp4sim.overrides.v1';
-
-function overrideKey(runId, signal) {
+function valueKey(runId, signal) {
   return `${runId}\u0000${signal}`;
 }
 
-function loadOverrides() {
-  let raw = null;
-  try {
-    raw = localStorage.getItem(OVERRIDE_STORAGE_KEY);
-  } catch (err) {
-    log(`override load failed: ${errText(err)}`, 'err');
+function formatOverride(item) {
+  const side = typeof item.side === 'string' ? item.side : 'output';
+  const model = typeof item.model === 'string' ? item.model : '';
+  const name = typeof item.name === 'string' ? item.name : '';
+  const k = Number(item.k);
+  const m = Number(item.m);
+  return `${side} ${model}.${name}: y = ${Number.isFinite(k) ? k : 0}x + ${Number.isFinite(m) ? m : 0}`;
+}
+
+function renderActiveOverrides(overrides) {
+  const box = $('active-overrides');
+  if (!box) return;
+  box.textContent = '';
+  const list = Array.isArray(overrides) ? overrides : [];
+  for (const item of list) {
+    if (!item || typeof item !== 'object') continue;
+    box.appendChild(el('div', 'override-line', formatOverride(item)));
+  }
+  if (box.childElementCount === 0) box.textContent = 'No engine overrides active.';
+}
+
+async function refreshActiveOverrides() {
+  const data = await sendCommand('list_overrides');
+  const list = data && Array.isArray(data.overrides) ? data.overrides : [];
+  renderActiveOverrides(list);
+  return data;
+}
+
+function overrideInputs() {
+  const side = $('override-side')?.value === 'input' ? 'input' : 'output';
+  const model = ($('override-model')?.value || '').trim();
+  const name = ($('override-name')?.value || '').trim();
+  const kRaw = ($('override-k')?.value || '').trim();
+  const mRaw = ($('override-m')?.value || '').trim();
+  return { side, model, name, kRaw, mRaw, k: Number(kRaw), m: Number(mRaw) };
+}
+
+async function applyEngineOverride() {
+  const { side, model, name, kRaw, mRaw, k, m } = overrideInputs();
+  if (!model || !name) {
+    showToast('Override needs a model and name.', true);
     return;
   }
-  if (!raw) return;
-  try {
-    const parsed = JSON.parse(raw);
-    for (const [key, value] of Object.entries(parsed || {})) {
-      if (!value || typeof value !== 'object') continue;
-      const k = Number(value.k);
-      const m = Number(value.m);
-      if (!Number.isFinite(k) || !Number.isFinite(m)) continue;
-      state.overrides.set(key, { k, m, enabled: value.enabled === true });
-    }
-  } catch (err) {
-    log(`override parse failed: ${errText(err)}`, 'err');
+  if (kRaw === '' || mRaw === '' || !Number.isFinite(k) || !Number.isFinite(m)) {
+    showToast('Override k and m must be finite numbers.', true);
+    return;
   }
+  const data = await sendCommand('set_override', { side, model, name, k, m });
+  if (!data) return;
+  showToast(`override ${side} ${model}.${name} applied`);
+  void refreshActiveOverrides();
 }
 
-function saveOverrides() {
-  try {
-    const out = {};
-    for (const [key, value] of state.overrides.entries()) out[key] = value;
-    localStorage.setItem(OVERRIDE_STORAGE_KEY, JSON.stringify(out));
-  } catch (err) {
-    log(`override save failed: ${errText(err)}`, 'err');
+async function clearEngineOverride() {
+  const { side, model, name } = overrideInputs();
+  if (!model || !name) {
+    showToast('Override needs a model and name.', true);
+    return;
   }
+  const data = await sendCommand('clear_override', { side, model, name });
+  if (!data) return;
+  showToast(`override ${side} ${model}.${name} cleared`);
+  void refreshActiveOverrides();
 }
 
-function overrideRecord(runId, signal) {
-  return state.overrides.get(overrideKey(runId, signal)) || null;
+function snapshotPath() {
+  return ($('state-path')?.value || '').trim();
 }
 
-function overrideView(runId, signal) {
-  const record = overrideRecord(runId, signal);
-  if (!record || !record.enabled) return null;
-  return { k: record.k, m: record.m, enabled: true };
-}
-
-function isOverridden(runId, signal) {
-  const record = overrideRecord(runId, signal);
-  return Boolean(record && record.enabled);
-}
-
-function overrideDisplayValue(runId, signal, value) {
-  if (typeof value !== 'number' || !isOverridden(runId, signal)) return value;
-  const record = overrideRecord(runId, signal);
-  const k = Number(record.k);
-  const m = Number(record.m);
-  return Number.isFinite(k) && Number.isFinite(m) ? k * value + m : value;
-}
-
-function applyOverridesToSeries() {
-  for (const tab of state.tabs) {
-    for (const series of tab.series.values()) {
-      series.override = overrideView(series.runId, series.signal);
-    }
+async function saveSnapshot() {
+  const path = snapshotPath();
+  if (!path) {
+    showToast('Snapshot path is required.', true);
+    return;
   }
-  if (plot) {
-    // Rebuild the legend marker without resetting the user's zoom/pan.
-    plot.refreshLegend();
-    plot.render();
+  const data = await sendCommand('snapshot', { path });
+  if (!data) return;
+  showToast('snapshot requested');
+}
+
+async function restoreSnapshot() {
+  const path = snapshotPath();
+  if (!path) {
+    showToast('Restore path is required.', true);
+    return;
   }
+  if (!window.confirm(`Restore ${path}? This replaces the current run.`)) return;
+  const data = await sendCommand('restore', { path });
+  if (!data) return;
+  showToast('restore requested');
 }
 
 function signalPath(signal) {
@@ -971,7 +995,6 @@ function addSignalToActiveTab(info, signal) {
     t: [],
     y: [],
     visible: true,
-    override: overrideView(info.run_id, signal.name),
   });
   return true;
 }
@@ -1172,7 +1195,12 @@ async function refreshRuns() {
       const update = fresh.get(entry.info.run_id);
       if (!update) continue;
       // A finished run stays finished even while its CSV/WAL mtime is recent.
-      entry.info.live = entry.finished ? false : Boolean(update.live);
+      // While the engine is running/paused, mtime alone must not stop tailing.
+      const active =
+        state.simState === 'running' || state.simState === 'paused';
+      entry.info.live = entry.finished
+        ? false
+        : Boolean(update.live) || (active && entry.info.live === true);
       entry.info.row_count = update.row_count;
       entry.info.time_end = update.time_end;
     }
@@ -1331,7 +1359,7 @@ async function refreshValues() {
 
 function createValueRow(row) {
   const tr = document.createElement('tr');
-  const key = overrideKey(row.runId, row.signal);
+  const key = valueKey(row.runId, row.signal);
   tr.dataset.key = key;
 
   const runCell = el('td', 'value-run', row.runLabel);
@@ -1341,22 +1369,17 @@ function createValueRow(row) {
   const timeCell = el('td', 'value-time');
   const overrideCell = el('td', 'override-cell');
 
-  let enabled = null;
   let kInput = null;
   let mInput = null;
   const numeric = row.kind !== 'string';
 
   if (numeric) {
-    enabled = document.createElement('input');
-    enabled.type = 'checkbox';
-    enabled.className = 'override-enabled';
-    enabled.title = 'Enable y = kx + m';
-
     kInput = document.createElement('input');
     kInput.type = 'number';
     kInput.step = '0.1';
     kInput.className = 'override-input override-k';
     kInput.placeholder = 'k';
+    kInput.value = '1';
     kInput.setAttribute('aria-label', `k for ${row.label || row.signal}`);
 
     mInput = document.createElement('input');
@@ -1364,23 +1387,77 @@ function createValueRow(row) {
     mInput.step = '0.1';
     mInput.className = 'override-input override-m';
     mInput.placeholder = 'm';
+    mInput.value = '0';
     mInput.setAttribute('aria-label', `m for ${row.label || row.signal}`);
 
-    const saved = overrideRecord(row.runId, row.signal);
-    enabled.checked = saved ? saved.enabled === true : false;
-    kInput.value = saved ? String(saved.k) : '1';
-    mInput.value = saved ? String(saved.m) : '0';
-
     const formula = (text) => el('span', 'override-formula', text);
+    const applyBtn = el('button', 'btn primary small', 'Apply');
+    applyBtn.type = 'button';
+    const clearBtn = el('button', 'btn ghost small', 'Clear');
+    clearBtn.type = 'button';
     overrideCell.append(
-      enabled,
       formula('y ='),
       kInput,
       formula('×'),
       formula('x'),
       formula('+'),
       mInput,
+      applyBtn,
+      clearBtn,
     );
+
+    const target = () => {
+      const parts = String(row.signal).split('.').filter(Boolean);
+      if (parts.length < 2) return null;
+      return { side: 'output', model: parts[0], name: parts.slice(1).join('.') };
+    };
+
+    const readyTarget = () => {
+      const value = target();
+      if (!value) {
+        showToast('Override needs a model and name.', true);
+        return null;
+      }
+      if (state.simState !== 'running' && state.simState !== 'paused') {
+        showToast('Override requires a running or paused simulation.', true);
+        return null;
+      }
+      return value;
+    };
+
+    const apply = async () => {
+      const value = readyTarget();
+      if (!value) return;
+      const k = Number(kInput.value);
+      const m = Number(mInput.value);
+      if (!Number.isFinite(k) || !Number.isFinite(m)) return;
+      const { side, model, name } = value;
+      const data = await sendCommand('set_override', { side, model, name, k, m });
+      if (!data) return;
+      showToast(`override ${model}.${name} applied`);
+      void refreshActiveOverrides();
+    };
+
+    const clear = async () => {
+      const value = readyTarget();
+      if (!value) return;
+      const { side, model, name } = value;
+      const data = await sendCommand('clear_override', { side, model, name });
+      if (!data) return;
+      showToast(`override ${model}.${name} cleared`);
+      void refreshActiveOverrides();
+    };
+
+    applyBtn.addEventListener('click', () => void apply());
+    clearBtn.addEventListener('click', () => void clear());
+    for (const input of [kInput, mInput]) {
+      input.addEventListener('keydown', (evt) => {
+        if (evt.key === 'Enter') {
+          evt.preventDefault();
+          void apply();
+        }
+      });
+    }
   } else {
     overrideCell.textContent = '—';
   }
@@ -1393,40 +1470,9 @@ function createValueRow(row) {
     timeCell,
     kInput,
     mInput,
-    enabled,
     row,
     lastText: null,
   };
-
-  if (numeric) {
-    const commit = () => {
-      const k = Number(kInput.value);
-      const m = Number(mInput.value);
-      if (!Number.isFinite(k) || !Number.isFinite(m)) return;
-      const overrideKeyValue = overrideKey(rowState.row.runId, rowState.row.signal);
-      if (!enabled.checked && k === 1 && m === 0) {
-        state.overrides.delete(overrideKeyValue);
-      } else {
-        // Viewer-side today. When the daemon gains set_override this record is
-        // the payload source; the simulation data itself is never mutated here.
-        state.overrides.set(overrideKeyValue, { k, m, enabled: enabled.checked });
-      }
-      saveOverrides();
-      applyOverridesToSeries();
-      updateValueRow(rowState, rowState.row);
-    };
-    enabled.addEventListener('change', commit);
-    kInput.addEventListener('input', commit);
-    mInput.addEventListener('input', commit);
-    kInput.addEventListener('blur', () => {
-      if (!kInput.value) kInput.value = '1';
-      commit();
-    });
-    mInput.addEventListener('blur', () => {
-      if (!mInput.value) mInput.value = '0';
-      commit();
-    });
-  }
 
   return rowState;
 }
@@ -1434,23 +1480,10 @@ function createValueRow(row) {
 function updateValueRow(rowState, row) {
   if (!rowState) return;
   rowState.row = row;
-  const overridden = isOverridden(row.runId, row.signal);
-  const display = overrideDisplayValue(row.runId, row.signal, row.value);
-  const text = fmtNumber(display, row.kind);
+  const text = fmtNumber(row.value, row.kind);
 
   rowState.valueCell.textContent = '';
   rowState.valueCell.appendChild(document.createTextNode(text));
-  rowState.valueCell.classList.toggle('overridden', overridden);
-  rowState.valueCell.title = overridden
-    ? `raw ${fmtNumber(row.value, row.kind)}`
-    : '';
-  if (overridden) {
-    const record = overrideRecord(row.runId, row.signal);
-    const badge = el('span', 'override-badge', 'ƒ');
-    badge.title = record ? `y = ${record.k}x + ${record.m}` : 'y = kx + m';
-    rowState.valueCell.appendChild(document.createTextNode(' '));
-    rowState.valueCell.appendChild(badge);
-  }
 
   if (rowState.lastText !== null && rowState.lastText !== text) {
     rowState.valueCell.classList.remove('value-flash');
@@ -1469,7 +1502,7 @@ function renderValues(rows) {
   const seen = new Set();
 
   for (const row of rows) {
-    const key = overrideKey(row.runId, row.signal);
+    const key = valueKey(row.runId, row.signal);
     seen.add(key);
     let rowState = state.valueRows.get(key);
     if (!rowState) {
@@ -1678,6 +1711,19 @@ function onEvent(evt, extra) {
       (data && (data.message || (data.error && (data.error.message || data.error.code)))) ||
       'backend error';
     showToast(`Backend error: ${message}`, true);
+  }
+  else if (kind === 'snapshot') {
+    const path = data && typeof data.path === 'string' ? data.path : '';
+    const reason = data && data.error ? errText(data.error) : data && data.code ? String(data.code) : 'unknown error';
+    if (data && data.ok === true) showToast(`snapshot saved${path ? `: ${path}` : ''}`);
+    else showToast(`snapshot failed${path ? `: ${path}` : ''}: ${reason}`, true);
+  }
+  else if (kind === 'lifecycle') {
+    const operation = data && typeof data.operation === 'string' ? data.operation : 'lifecycle';
+    const reason = data && data.error ? errText(data.error) : data && data.code ? String(data.code) : 'unknown error';
+    if (data && data.ok === true) log(`lifecycle ${operation} complete`, 'ok');
+    else showToast(`lifecycle ${operation} failed: ${reason}`, true);
+    void refreshActiveOverrides();
   }
 }
 
@@ -1911,6 +1957,19 @@ function wireUi() {
     }
   });
 
+  $('btn-save-state')?.addEventListener('click', () => void saveSnapshot());
+  $('btn-restore-state')?.addEventListener('click', () => void restoreSnapshot());
+  $('state-path')?.addEventListener('keydown', (evt) => {
+    if (evt.key === 'Enter') {
+      evt.preventDefault();
+      void saveSnapshot();
+    }
+  });
+
+  $('btn-apply-override')?.addEventListener('click', () => void applyEngineOverride());
+  $('btn-clear-override')?.addEventListener('click', () => void clearEngineOverride());
+  $('btn-refresh-overrides')?.addEventListener('click', () => void refreshActiveOverrides());
+
   $('btn-refresh-runs')?.addEventListener('click', () => void refreshRuns());
   $('btn-open-path')?.addEventListener('click', () => void openRunPath($('path-input')?.value));
   $('path-input')?.addEventListener('keydown', (evt) => {
@@ -1962,8 +2021,9 @@ function wireUi() {
 }
 
 async function boot() {
+  state.speed = 0;
+  updateSpeedUi();
   wireUi();
-  loadOverrides();
   updateControlUi();
   plot = new TimePlot($('plot-canvas'), $('plot-tooltip'), $('plot-legend'), {
     onRemove: handleLegendRemove,

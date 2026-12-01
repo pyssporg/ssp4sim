@@ -140,6 +140,27 @@ def test_command_proxy_strips_envelope_and_whitelists(client):
         "m": 1.0,
     }
 
+    snapshot = client.post(
+        "/api/command",
+        json={"cmd": "snapshot", "path": "/tmp/run.snap", "id": 7, "v": 9},
+    )
+    assert snapshot.status_code == 200
+    assert client.backend.requests[-1] == {
+        "cmd": "snapshot",
+        "path": "/tmp/run.snap",
+    }
+
+    restore = client.post(
+        "/api/command",
+        json={"cmd": "restore", "path": "/tmp/run.snap", "start": False, "id": 8, "v": 9},
+    )
+    assert restore.status_code == 200
+    assert client.backend.requests[-1] == {
+        "cmd": "restore",
+        "path": "/tmp/run.snap",
+        "start": False,
+    }
+
     rejected = client.post("/api/command", json={"cmd": "rm"})
     assert rejected.status_code == 400
 

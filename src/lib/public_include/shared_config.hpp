@@ -123,7 +123,7 @@ namespace ssp4sim
             bool enable = true;
             std::filesystem::path file;
             uint64_t interval = 0;         // ns, recording interval (row spacing)
-            uint64_t flush_interval = 0;   // ns, wall-clock period to flush buffered rows
+            uint64_t flush_interval = 1'000'000'000;  // ns, flush buffered rows every 1 s
         };
         CsvRecordingConfig csv;
         struct SqliteRecordingConfig

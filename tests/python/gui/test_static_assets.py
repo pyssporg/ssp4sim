@@ -11,6 +11,7 @@ STATIC = ROOT / "src" / "public" / "ssp4sim_gui" / "ssp4sim_gui" / "static"
 INDEX = STATIC / "index.html"
 CSS = STATIC / "styles.css"
 APP = STATIC / "app.js"
+API = STATIC / "api.js"
 
 ATTRIBUTION = "Visual language adapted from sequence_extensions (MIT, © 2024 jkCXf9X4)."
 
@@ -41,6 +42,18 @@ EXPECTED_IDS = {
     "btn-stop",
     "btn-reset",
     "control-note",
+    "state-path",
+    "btn-save-state",
+    "btn-restore-state",
+    "override-side",
+    "override-model",
+    "override-name",
+    "override-k",
+    "override-m",
+    "btn-apply-override",
+    "btn-clear-override",
+    "btn-refresh-overrides",
+    "active-overrides",
     "runs-ribbon",
     "runs-card",
     "btn-refresh-runs",
@@ -93,6 +106,11 @@ EXPECTED_BUTTONS = {
     "btn-resume",
     "btn-stop",
     "btn-reset",
+    "btn-save-state",
+    "btn-restore-state",
+    "btn-apply-override",
+    "btn-clear-override",
+    "btn-refresh-overrides",
     "btn-refresh-runs",
     "btn-open-path",
     "btn-expand-all",
@@ -268,3 +286,43 @@ def test_state_snapshot_handling_contract() -> None:
     # A finished open run suppresses the discovery scan's mtime-based LIVE marker.
     assert "opened && opened.finished" in text
     assert "finishedRunIds" in text
+
+
+def test_engine_override_and_snapshot_contract() -> None:
+    script = APP.read_text(encoding="utf-8")
+    api = API.read_text(encoding="utf-8")
+    for command in (
+        "set_override",
+        "clear_override",
+        "list_overrides",
+        "snapshot",
+        "restore",
+    ):
+        assert command in script, f"app.js must send {command}"
+    for element_id in (
+        "state-path",
+        "btn-save-state",
+        "btn-restore-state",
+        "override-side",
+        "override-model",
+        "override-name",
+        "override-k",
+        "override-m",
+        "btn-apply-override",
+        "btn-clear-override",
+        "btn-refresh-overrides",
+        "active-overrides",
+    ):
+        assert element_id in script, f"app.js must reference #{element_id}"
+    named = re.search(r"const NAMED_EVENTS = \[([^\]]*)\]", api)
+    assert named, "api.js must declare NAMED_EVENTS"
+    for kind in ("snapshot", "lifecycle"):
+        assert f"'{kind}'" in named.group(1), f"NAMED_EVENTS must include {kind}"
+    # Per-row Apply/Clear must drive the engine directly, not a viewer-side
+    # transform, and must not persist overrides locally.
+    row_fn = script[
+        script.index("function createValueRow("): script.index("function updateValueRow(")
+    ]
+    assert "sendCommand('set_override'" in row_fn, "row Apply must call set_override"
+    assert "sendCommand('clear_override'" in row_fn, "row Clear must call clear_override"
+    assert "OVERRIDE_STORAGE_KEY" not in script, "viewer override storage must be gone"

@@ -115,13 +115,13 @@ authentication.
 
 | Area | Capability |
 |---|---|
-| Control | Start, pause, resume, stop, reset, set speed, and live state/time read-out |
+| Control | Start, pause, resume, stop, reset, set speed, save/restore a snapshot, and live state/time read-out |
 | Runs | Discover result files under the roots, open a path, keep several runs open, close them |
 | Signals | Lazy run → model → storage → signal tree, full-path search, selected-only, expand/collapse; checking a signal adds it to the active plot; string signals are value-only |
 | Plots | Canvas time-series with several signals per plot, several plot tabs, fit/zoom/pan, normalize, follow-live |
 | Compare | The same signal from two runs is two distinct series; legend labels include the run |
-| Values | Latest value and timestamp per selected signal, larger read-out, inline `y = kx + m` override |
-| Overrides | Per-value linear transform applied to plots and read-outs; raw value retained; stored locally |
+| Values | Latest value and timestamp per selected signal, larger read-out, and inline `k`/`m` Apply/Clear for an engine override |
+| Overrides | Engine-side per-row Apply/Clear plus a custom-target form for `set_override`/`clear_override`/`list_overrides`; no local plot transform |
 | Console | On-demand dock tab for daemon events, command responses, and fetch errors; unread dot while hidden |
 
 Live plotting polls the active run every second and appends only new samples.
@@ -153,23 +153,29 @@ group, and kind while auto-expanding matches. **Selected only** narrows the tree
 to the current selection. Checking a signal adds it to the active plot
 immediately and to the values table; remove it from a plot with the legend ×.
 
-Every numeric value can carry a viewer-side override:
+Every numeric Values row has inline `k` and `m` inputs plus Apply and Clear.
+Apply sends `set_override` for the row's output target: `model` is the first
+path segment and `name` is the rest (`AdaptionUnit.CPUtime` →
+`output`, `AdaptionUnit`, `CPUtime`). Clear sends `clear_override` for the same
+target. The engine applies `y = k x + m` at the next macro-step boundary, so
+past samples and already-plotted history are unchanged; only new simulated
+values reflect the override. This requires a running or paused run.
 
-```text
-y = k x + m
-```
+The Values panel also has an **Engine override** form for input-side or custom
+targets. Fill in the side (`output` or `input`), model, name, `k`, and `m`, then
+Apply; Clear targets the same triple. Refresh sends `list_overrides` and shows
+the daemon's active timeline entries (`side model.name: y = kx + m`). Targets
+must be real initialized scalar variables; `unknown_variable`,
+`unsupported_type`, `bad_state`, and `bad_value` surface as toasts. The form
+requires the exact `(side, model, name)` target because the daemon has no
+target-discovery command.
 
-Set `k` and `m` inline in the Values table and tick the enable box. The
-transform is applied to plotted series, axis bounds, tooltips, and the value
-read-out; the raw sample stays available in the tooltip and cell title, and the
-simulation data is never modified. Overrides persist in browser `localStorage`
-and survive reloads.
-
-The daemon now exposes engine-side `set_override`, `clear_override`, and
-`list_overrides` (`REQ-016`, `REQ-017`). The Values table is still viewer-side:
-it does not send those commands yet, so its `k`/`m` records remain local and the
-simulation data is unchanged. Wiring the table to the daemon is the follow-up;
-the HTTP command whitelist already forwards the three commands.
+The control card's state row saves and restores whole-simulation checkpoints:
+Save sends `snapshot(path)` and Restore sends `restore(path, start=true)`.
+Snapshot is accepted only while running or paused, and only for FMUs that
+support get/set and serialization of FMU state; a failed snapshot arrives as a
+`snapshot` event. Restore rebuilds the run from the checkpoint and requires the
+same SSP content.
 
 ## Result Artifacts And Live Data
 
@@ -195,6 +201,13 @@ For smooth realtime plots, prefer CSV with a wall-clock flush interval:
 }
 ```
 
+The default `flush_interval` is 1 s; the bundled
+`resources/embrace/embrace.json` sets 0.2 s for snappier plots. With an explicit
+`0`, CSV rows sit in a 500-row ring and only reach disk when the ring wraps (or
+the run stops), so a live plot advances in ~500-row chunks and can look frozen
+even though the simulation is still running. A paced `speed` (for example
+`1.0`) makes updates observable in real time.
+
 SQLite is readable while a run is in progress (WAL), but the sink commits every
 10,000 inserted rows, so SQLite is the better choice for post-run queries and
 run comparison, not for smooth live updates.
@@ -213,8 +226,8 @@ runs apart.
 - The daemon socket is owner-only (`0600`) and local.
 - Result paths are confined to the configured roots after canonicalisation.
 - Commands are whitelisted to `start`, `pause`, `resume`, `stop`, `reset`,
-  `set_speed`, `set_override`, `clear_override`, `list_overrides`, `state`, and
-  `shutdown`.
+  `set_speed`, `set_override`, `clear_override`, `list_overrides`, `snapshot`,
+  `restore`, `state`, and `shutdown`.
 
 ## Tests
 
@@ -243,6 +256,12 @@ package (or its dependencies) to run them.
 - Engine speed `0` means as fast as possible and is shown as `unlimited`; the
   speed box starts at `0`. Entering `0` keeps that behavior.
 - One active simulation per daemon.
-- The Values table applies overrides viewer-side only; the daemon commands are
-  available but the frontend does not send them yet.
+- Engine overrides need an explicit `(side, model, name)` target; per-row Apply
+  derives an output target from the signal path, and the form covers input or
+  custom targets. The GUI has no target-discovery call, and `list_overrides`
+  shows only the active daemon timeline.
+- Snapshot/restore require a running or paused run and FMUs that can serialize
+  state; the bundled `embrace` models do not, so a snapshot fails with an engine
+  error. The configured `simulation.ssp` path must also exist exactly as
+  written for the snapshot fingerprint.
 - CSV does not escape commas, quotes, or newlines in signal names/string values.

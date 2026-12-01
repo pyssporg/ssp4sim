@@ -22,7 +22,8 @@
         "recording": {
             "csv": {
                 "enable": true,
-                "interval": 0.0
+                "interval": 0.0,
+                "flush_interval": 0.2
             },
             
             "sqlite": {

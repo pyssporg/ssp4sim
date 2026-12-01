@@ -87,7 +87,7 @@ export async function deleteJSON(path) {
   return request('DELETE', path);
 }
 
-const NAMED_EVENTS = ['backend', 'state', 'time', 'done', 'error'];
+const NAMED_EVENTS = ['backend', 'state', 'time', 'done', 'error', 'snapshot', 'lifecycle'];
 
 export function connectEvents(onEvent, onStatus) {
   const source = new EventSource('/api/events');

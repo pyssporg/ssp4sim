@@ -16,6 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   spawned daemon inherits the GUI's working directory so cwd-relative config
   paths resolve normally. The speed readout shows `unlimited` for the engine
   default speed `0` instead of `1`.
+- GUI override and state controls: each numeric Values row applies engine-side
+  `set_override`/`clear_override` to its derived output target (no local plot
+  transform), an Engine override form covers input/custom targets and refreshes
+  `list_overrides`, and the control card saves/restores whole-simulation
+  snapshots. The HTTP proxy whitelist now includes `snapshot` and `restore`.
 - Variable overrides (`REQ-016`, `REQ-017`): C++
   `Simulator::set_override`/`clear_override` apply `y = k*x + m` to the
   configured `input` or `output` side of a Real, Integer, or Boolean variable
@@ -68,6 +73,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- CSV recording now flushes every 1 s by default (`recording.csv.flush_interval`
+  defaults to `1.0`); an explicit `0` keeps the old 500-row ring buffering.
+  The bundled embrace configs set 0.2 s. Live GUI plots no longer stop when
+  CSV/WAL timestamps go stale during a running or paused run: discovery cannot
+  downgrade a live run, and every state poll restarts the live timer.
 - `ssp4simd` is always built; the `SSP4SIM_BUILD_SERVER` option is removed
   (the daemon is POSIX/Linux-only).
 - Run-control posting now lives in `Simulator`; `SimulationRuntime` only

@@ -194,8 +194,9 @@ build artifact exists. This prevents high-level tests from accidentally passing
 against an unrelated installed wheel.
 
 `tests/python/gui/` covers the standalone GUI package: CSV/SQLite readers,
-daemon and offline control backends, the `--run` launcher (daemon spawn,
-auto-start, and cleanup), static assets, the HTTP API, and the
+daemon and offline control backends, the `--run` launcher (daemon spawn and
+cleanup), engine override and snapshot/restore controls, static assets, the
+HTTP API, and the
 `session_id`/`artifacts` snapshot pass-through and auto-open source contract.
 Those tests import the package from `src/public/ssp4sim_gui`; the API tests
 skip when FastAPI/HTTPX are absent. See [GUI](../docs/gui.md).

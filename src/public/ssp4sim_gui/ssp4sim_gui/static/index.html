@@ -42,6 +42,11 @@
         <button id="btn-stop" class="btn warn" type="button">Stop</button>
         <button id="btn-reset" class="btn ghost" type="button">Reset</button>
       </div>
+      <div class="state-row">
+        <input id="state-path" type="text" placeholder="snapshot path" spellcheck="false" autocomplete="off" aria-label="Snapshot path">
+        <button id="btn-save-state" class="btn ghost small" type="button">Save</button>
+        <button id="btn-restore-state" class="btn warn small" type="button">Restore</button>
+      </div>
       <p id="control-note" class="note">Idle. Connect to a backend or load a recorded run.</p>
     </section>
   </section>
@@ -99,6 +104,20 @@
         </div>
 
         <section id="values" class="dock-panel values-panel" aria-label="Latest values">
+          <div class="override-form">
+            <select id="override-side" aria-label="Override side">
+              <option value="output" selected>output</option>
+              <option value="input">input</option>
+            </select>
+            <input id="override-model" type="text" placeholder="model" spellcheck="false" autocomplete="off" aria-label="Override model">
+            <input id="override-name" type="text" placeholder="name" spellcheck="false" autocomplete="off" aria-label="Override name">
+            <input id="override-k" type="number" value="0" step="any" aria-label="Override k">
+            <input id="override-m" type="number" value="0" step="any" aria-label="Override m">
+            <button id="btn-apply-override" class="btn primary small" type="button">Apply</button>
+            <button id="btn-clear-override" class="btn ghost small" type="button">Clear</button>
+            <button id="btn-refresh-overrides" class="btn ghost small" type="button">Refresh</button>
+          </div>
+          <div id="active-overrides" class="override-list" aria-label="Active overrides"></div>
           <div class="table-wrap">
             <table class="table">
               <thead><tr><th>Run</th><th>Signal</th><th>Value</th><th>Override</th><th>Time</th></tr></thead>

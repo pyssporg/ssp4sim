@@ -40,8 +40,10 @@ ALLOWED_COMMANDS = {
     "list_overrides",
     "state",
     "shutdown",
+    "snapshot",
+    "restore",
 }
-LONG_COMMANDS = {"start", "stop", "reset"}
+LONG_COMMANDS = {"start", "stop", "reset", "restore"}
 
 
 def _run_dict(run: RunInfo, *, include_signals: bool = True) -> Dict[str, Any]:

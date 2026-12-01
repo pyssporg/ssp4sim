@@ -115,6 +115,28 @@ TEST_CASE("Config tests", "[config]")
         REQUIRE(shared_config.csv.enable);
         REQUIRE(shared_config.csv.file == fs::path("./wd/test/result.csv"));
         REQUIRE(shared_config.csv.interval == ssp4sim::utils::time::s_to_ns(0.5));
+        REQUIRE(shared_config.csv.flush_interval == ssp4sim::utils::time::s_to_ns(1.0));
+    }
+
+    SECTION("CSV flush interval can be explicitly disabled")
+    {
+        auto *log = ssp4cpp::utils::log::simple_logger();
+        const auto shared_config = ssp4sim::SharedConfig::from_string(R"json({
+            "simulation": {
+                "ssp": "./fake.ssp",
+                "start_time": 0.0,
+                "stop_time": 1.0,
+                "timestep": 0.1,
+                "tolerance": 1e-6,
+                "recording": {
+                    "csv": {
+                        "flush_interval": 0.0
+                    }
+                }
+            }
+        })json", log);
+
+        REQUIRE(shared_config.csv.flush_interval == 0);
     }
 
     SECTION("Recording config can be disabled")

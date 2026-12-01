@@ -134,7 +134,7 @@ namespace ssp4sim
             }
             csv.interval = utils::time::s_to_ns(csv_interval_s);
 
-            const auto csv_flush_interval_s = cfg.getOr("simulation.recording.csv.flush_interval", 0.0);
+            const auto csv_flush_interval_s = cfg.getOr("simulation.recording.csv.flush_interval", 1.0);
             if (csv_flush_interval_s < 0.0)
             {
                 throw std::runtime_error("simulation.recording.csv.flush_interval must be greater than or equal to zero");
