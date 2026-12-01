@@ -242,7 +242,7 @@ class SqliteResultSource:
                     recorded.append(
                         SignalInfo(
                             name=name,
-                            label=name,
+                            label=qualified,
                             kind=column.kind,
                             group=group,
                             plottable=column.kind != "string",
@@ -257,6 +257,12 @@ class SqliteResultSource:
             result = recorded + parameter_signals(self._roles, qualified_names)
             self._signals_cache = result
             return list(result)
+
+    def _compact_label(self, table: str, column: str) -> str:
+        """Return ``model.column`` without the ``I<run_id>_`` table prefix."""
+        suffix = _RUN_TABLE.sub("", table, count=1)
+        model, _ = _split_table_suffix(suffix)
+        return "{}.{}".format(model, column)
 
     def read(
         self,
@@ -311,7 +317,7 @@ class SqliteResultSource:
                         key="{}:{}".format(self.run_id, name),
                         run_id=self.run_id,
                         signal=name,
-                        label=name,
+                        label=self._compact_label(table, column.name),
                         t=list(times),
                         y=values,
                     )
@@ -361,7 +367,7 @@ class SqliteResultSource:
                     raw_value = row[index * 2 + 1]
                     by_name[name] = Value(
                         signal=name,
-                        label=name,
+                        label=self._compact_label(table, column.name),
                         value=_coerce(raw_value, column.kind),
                         time=float(time_value) if time_value is not None else None,
                         kind=column.kind,

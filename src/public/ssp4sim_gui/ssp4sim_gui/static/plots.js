@@ -974,16 +974,20 @@ export class TimePlot {
 
     legend.textContent = '';
 
+    const runIds = new Set(this.series.map((series) => series.runId));
+    const multiRun = runIds.size > 1;
+
     for (const series of this.series) {
       const runLabel = series.runLabel == null ? series.runId : series.runLabel;
       const label = series.label == null ? series.signal : series.label;
-      const text = `${runLabel} \u2014 ${label}`;
+      const fullText = `${runLabel} \u2014 ${label}`;
+      const text = multiRun ? fullText : label;
 
       const row = document.createElement('div');
       row.className = 'legend-item';
       row.dataset.key = series.key;
       row.tabIndex = 0;
-      row.title = text;
+      row.title = fullText;
       row.setAttribute('role', 'button');
       row.setAttribute('aria-pressed', String(series.visible));
 
@@ -1019,7 +1023,7 @@ export class TimePlot {
       toggle.type = 'checkbox';
       toggle.checked = Boolean(series.visible);
       toggle.title = 'Toggle visibility';
-      toggle.setAttribute('aria-label', `Toggle ${text}`);
+      toggle.setAttribute('aria-label', `Toggle ${fullText}`);
       toggle.style.width = '11px';
       toggle.style.height = '11px';
       toggle.style.margin = '0';
@@ -1029,7 +1033,7 @@ export class TimePlot {
       remove.type = 'button';
       remove.textContent = '\u00d7';
       remove.title = 'Remove';
-      remove.setAttribute('aria-label', `Remove ${text}`);
+      remove.setAttribute('aria-label', `Remove ${fullText}`);
       remove.style.border = '0';
       remove.style.background = 'transparent';
       remove.style.color = '#8ba3b8';

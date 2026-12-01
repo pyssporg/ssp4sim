@@ -112,9 +112,11 @@ EXPECTED_IDS = {
     "console-lines",
     "dock-tabs",
     "tab-values",
+    "tab-overrides",
     "tab-console",
     "values-hint",
     "values",
+    "overrides",
     "values-count",
     "values-body",
     "toast",
@@ -343,6 +345,83 @@ def test_engine_override_and_snapshot_contract() -> None:
     assert "OVERRIDE_STORAGE_KEY" not in script, "viewer override storage must be gone"
 
 
+def test_dock_overrides_tab_owns_the_active_list() -> None:
+    html = _index_text()
+    assert (
+        html.index('id="tab-values"')
+        < html.index('id="tab-overrides"')
+        < html.index('id="tab-console"')
+    ), "Overrides tab must sit between Values and Console"
+    assert 'id="tab-overrides" class="dock-tab"' in html
+    assert 'id="overrides" class="dock-panel overrides-panel hidden"' in html
+
+    values_panel = html[html.index('id="values"') : html.index('id="overrides"')]
+    assert 'id="active-overrides"' not in values_panel
+    overrides_panel = html[html.index('id="overrides"') : html.index('id="console"')]
+    assert 'id="active-overrides"' in overrides_panel
+
+    script = APP.read_text(encoding="utf-8")
+    tab_fn = script[
+        script.index("function setDockTab(") : script.index("function showToast(")
+    ]
+    assert "['tab-overrides', 'overrides', 'overrides']" in tab_fn
+    assert "name === 'overrides'" in tab_fn
+
+    wire_fn = script[script.index("function wireUi(") : script.index("async function boot(")]
+    assert "['tab-overrides', 'overrides']" in wire_fn
+    assert "setDockTab('values');" in wire_fn
+
+    css = CSS.read_text(encoding="utf-8")
+    assert '#dock:not([data-tab="console"]) #btn-clear-log' in css
+    assert '#dock:not([data-tab="values"]) #values-hint' in css
+    assert "#values,\n#overrides,\n#console" in css
+    assert ".overrides-panel .override-list" in css
+
+
+def test_active_overrides_swap_row_button_styles() -> None:
+    script = APP.read_text(encoding="utf-8")
+
+    assert "function overrideKey(side, model, name)" in script
+    assert "activeOverrides: new Set()," in script
+
+    sync_fn = script[
+        script.index("function syncRowOverride(") : script.index(
+            "function renderActiveOverrides("
+        )
+    ]
+    assert "state.activeOverrides.has(overrideKey(side, model, name))" in sync_fn
+    assert "applyBtn.classList.toggle('primary', !active);" in sync_fn
+    assert "applyBtn.classList.toggle('ghost', active);" in sync_fn
+    assert "clearBtn.classList.toggle('primary', active);" in sync_fn
+    assert "clearBtn.classList.toggle('ghost', !active);" in sync_fn
+
+    render_fn = script[
+        script.index("function renderActiveOverrides(") : script.index(
+            "async function refreshActiveOverrides("
+        )
+    ]
+    assert "const side = typeof item.side === 'string' ? item.side : 'output';" in render_fn
+    assert "state.activeOverrides.add(overrideKey(side, model, name));" in render_fn
+    assert (
+        "for (const rowState of state.valueRows.values()) syncRowOverride(rowState);"
+        in render_fn
+    ), "the active list must resync every existing Value row"
+
+    row_fn = script[
+        script.index("function createValueRow(") : script.index("function updateValueRow(")
+    ]
+    assert "targetValue = target();" in row_fn
+    assert "applyBtn," in row_fn and "clearBtn," in row_fn
+    assert "target: targetValue," in row_fn
+
+    values_fn = script[
+        script.index("function renderValues(") : script.index("function plottedByRun(")
+    ]
+    assert "syncRowOverride(rowState);" in values_fn, (
+        "newly created Value rows must pick up the cached active overrides"
+    )
+
+
 def test_parameter_rows_use_explicit_override_targets() -> None:
     script = APP.read_text(encoding="utf-8")
 
@@ -449,6 +528,30 @@ def test_plot_legend_sits_above_the_canvas() -> None:
     css = CSS.read_text(encoding="utf-8")
     legend = css[css.index(".legend {") : css.index(".legend:empty")]
     assert "position: absolute" not in legend, "legend must not overlay the plot"
+
+
+def test_plot_legend_run_prefix_is_conditional() -> None:
+    script = PLOTS.read_text(encoding="utf-8")
+    legend_fn = script[script.index("  _rebuildLegend() {") :]
+
+    assert "const runIds = new Set(this.series.map((series) => series.runId));" in legend_fn, (
+        "legend must count distinct run ids"
+    )
+    assert "const multiRun = runIds.size > 1;" in legend_fn
+    assert "const fullText = `${runLabel} \\u2014 ${label}`;" in legend_fn, (
+        "legend must keep the full run-prefixed text"
+    )
+    assert "const text = multiRun ? fullText : label;" in legend_fn, (
+        "single-run legends show only the signal label"
+    )
+    assert "name.textContent = text;" in legend_fn
+    assert "row.title = fullText;" in legend_fn, (
+        "the full run-prefixed text must remain in the row title"
+    )
+    assert "toggle.setAttribute('aria-label', `Toggle ${fullText}`);" in legend_fn
+    assert "remove.setAttribute('aria-label', `Remove ${fullText}`);" in legend_fn
+    assert "name.style.maxWidth = '220px';" in legend_fn
+    assert "name.style.textOverflow = 'ellipsis';" in legend_fn
 
 
 def test_signal_role_badge_and_metadata_only_contract() -> None:

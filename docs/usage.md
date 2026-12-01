@@ -249,7 +249,9 @@ beginning.
 those states or when the save fails. The C ABI maps `false` to
 `SSP4SIM_STATUS_RUNTIME_ERROR`; Python raises `RuntimeError`.
 `restore(path, start = true)` is a blocking rebuild that loads a checkpoint into
-a fresh run.
+a fresh run. A checkpoint stores FMU state, simulation time, and the resolver
+frontier, but not the active overrides: after `restore` they are gone, so
+re-apply any override you still need (see **Overrides**).
 
 **Speed.** `set_speed()` takes a finite factor `>= 0`: `0` runs as fast as
 possible, `1` is realtime, values above `1` run faster, and values between `0`
@@ -443,7 +445,9 @@ carrying the request `id` and a `code`. There are no snapshot progress events.
 A checkpoint is a version-4 `SSP4SNAP` container: a checksummed 28-byte header,
 a JSON manifest, and a payload made of self-serialized sections listed in the
 manifest (one per live FMU model plus one resolver-frontier section). The
-manifest carries the SSP content hash and `sim_time_ns`. The checksum covers
+manifest carries the SSP content hash and `sim_time_ns`. The sections hold FMU
+state and resolver frontiers only, never the active override set, so a restored
+run starts without overrides. The checksum covers
 the manifest and payload as a whole. String-valued signal
 storage is carried inside the model sections with zeroed binary ranges; invalid
 UTF-8 or an embedded NUL is `unsupported`. A save

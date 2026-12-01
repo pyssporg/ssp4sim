@@ -98,6 +98,7 @@
           <div id="tab-values" class="dock-tab active" role="tab" tabindex="0" aria-selected="true">
             Values <span id="values-count" class="count">0</span>
           </div>
+          <div id="tab-overrides" class="dock-tab" role="tab" tabindex="0" aria-selected="false">Overrides</div>
           <div id="tab-console" class="dock-tab" role="tab" tabindex="0" aria-selected="false">Console</div>
           <span class="dock-spacer"></span>
           <span id="values-hint" class="muted small values-hint">override: y = kx + m</span>
@@ -105,13 +106,16 @@
         </div>
 
         <section id="values" class="dock-panel values-panel" aria-label="Latest values">
-          <div id="active-overrides" class="override-list hidden" aria-label="Active overrides"></div>
           <div class="table-wrap">
             <table class="table">
               <thead><tr><th>Run</th><th>Signal</th><th>Value</th><th>Override</th><th>Time</th><th>Actions</th></tr></thead>
               <tbody id="values-body"></tbody>
             </table>
           </div>
+        </section>
+
+        <section id="overrides" class="dock-panel overrides-panel hidden" aria-label="Active overrides">
+          <div id="active-overrides" class="override-list hidden" aria-label="Active overrides"></div>
         </section>
 
         <section id="console" class="dock-panel console-panel hidden" aria-label="Console">

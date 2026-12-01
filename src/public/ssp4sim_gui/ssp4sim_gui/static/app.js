@@ -47,6 +47,7 @@ const state = {
   treeLimits: new Map(),
   selectedOnly: false,
   valueRows: new Map(),
+  activeOverrides: new Set(),
   dockTab: 'values',
   consoleUnread: false,
 };
@@ -147,11 +148,12 @@ function markConsoleUnread() {
 }
 
 function setDockTab(name) {
-  state.dockTab = name === 'console' ? 'console' : 'values';
+  state.dockTab = name === 'console' || name === 'overrides' ? name : 'values';
   const dock = $('dock');
   if (dock) dock.dataset.tab = state.dockTab;
   for (const [id, panelId, tabName] of [
     ['tab-values', 'values', 'values'],
+    ['tab-overrides', 'overrides', 'overrides'],
     ['tab-console', 'console', 'console'],
   ]) {
     const tab = $(id);
@@ -923,6 +925,10 @@ function valueKey(runId, signal) {
   return `${runId}\u0000${signal}`;
 }
 
+function overrideKey(side, model, name) {
+  return `${side}\u0000${model}\u0000${name}`;
+}
+
 function formatOverride(item) {
   const side = typeof item.side === 'string' ? item.side : 'output';
   const model = typeof item.model === 'string' ? item.model : '';
@@ -932,16 +938,31 @@ function formatOverride(item) {
   return `${side} ${model}.${name}: y = ${Number.isFinite(k) ? k : 0}x + ${Number.isFinite(m) ? m : 0}`;
 }
 
+function syncRowOverride(rowState) {
+  if (!rowState || !rowState.applyBtn || !rowState.clearBtn || !rowState.target) return;
+  const { side, model, name } = rowState.target;
+  const active = state.activeOverrides.has(overrideKey(side, model, name));
+  rowState.applyBtn.classList.toggle('primary', !active);
+  rowState.applyBtn.classList.toggle('ghost', active);
+  rowState.clearBtn.classList.toggle('primary', active);
+  rowState.clearBtn.classList.toggle('ghost', !active);
+}
+
 function renderActiveOverrides(overrides) {
-  const box = $('active-overrides');
-  if (!box) return;
-  box.textContent = '';
   const list = Array.isArray(overrides) ? overrides : [];
+  const box = $('active-overrides');
+  state.activeOverrides = new Set();
+  if (box) box.textContent = '';
   for (const item of list) {
     if (!item || typeof item !== 'object') continue;
-    box.appendChild(el('div', 'override-line', formatOverride(item)));
+    const side = typeof item.side === 'string' ? item.side : 'output';
+    const model = typeof item.model === 'string' ? item.model : '';
+    const name = typeof item.name === 'string' ? item.name : '';
+    state.activeOverrides.add(overrideKey(side, model, name));
+    if (box) box.appendChild(el('div', 'override-line', formatOverride(item)));
   }
-  box.classList.toggle('hidden', box.childElementCount === 0);
+  if (box) box.classList.toggle('hidden', box.childElementCount === 0);
+  for (const rowState of state.valueRows.values()) syncRowOverride(rowState);
 }
 
 async function refreshActiveOverrides() {
@@ -1511,6 +1532,9 @@ function createValueRow(row) {
 
   let kInput = null;
   let mInput = null;
+  let applyBtn = null;
+  let clearBtn = null;
+  let targetValue = null;
   const numeric = row.kind !== 'string';
 
   if (numeric) {
@@ -1536,9 +1560,9 @@ function createValueRow(row) {
     mInput.setAttribute('aria-label', `m for ${row.label || row.signal}`);
 
     const formula = (text) => el('span', 'override-formula', text);
-    const applyBtn = el('button', 'btn primary small', 'Apply');
+    applyBtn = el('button', 'btn primary small', 'Apply');
     applyBtn.type = 'button';
-    const clearBtn = el('button', 'btn ghost small', 'Clear');
+    clearBtn = el('button', 'btn ghost small', 'Clear');
     clearBtn.type = 'button';
     overrideCell.append(
       formula('y ='),
@@ -1563,6 +1587,7 @@ function createValueRow(row) {
       if (parts.length < 2) return null;
       return { side: 'output', model: parts[0], name: parts.slice(1).join('.') };
     };
+    targetValue = target();
 
     const readyTarget = () => {
       const value = target();
@@ -1624,6 +1649,9 @@ function createValueRow(row) {
     timeCell,
     kInput,
     mInput,
+    applyBtn,
+    clearBtn,
+    target: targetValue,
     row,
     lastText: null,
   };
@@ -1663,6 +1691,7 @@ function renderValues(rows) {
       rowState = createValueRow(row);
       state.valueRows.set(key, rowState);
       body.appendChild(rowState.tr);
+      syncRowOverride(rowState);
     }
     updateValueRow(rowState, row);
   }
@@ -2183,6 +2212,7 @@ function wireUi() {
 
   for (const [id, name] of [
     ['tab-values', 'values'],
+    ['tab-overrides', 'overrides'],
     ['tab-console', 'console'],
   ]) {
     const tab = $(id);

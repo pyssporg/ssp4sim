@@ -107,7 +107,10 @@ def test_explicit_run_signal_names_groups_and_kinds(tmp_path: Path) -> None:
     assert signals["I1_Consumer_output.name"].kind == "string"
     assert signals["I1_Consumer_output.name"].plottable is False
     assert signals["I1_Consumer_output.y"].group == "I1_Consumer_output"
-    assert signals["I1_Consumer_output.y"].label == "I1_Consumer_output.y"
+    assert signals["I1_Consumer_output.y"].label == "Consumer.y"
+    assert "I1_" not in signals["I1_Consumer_output.y"].label
+    assert signals["I1_Consumer_output.y"].name == "I1_Consumer_output.y"
+    assert "I1_" in signals["I1_Consumer_output.y"].name
 
     info = source.info()
     assert info.row_count == 6
@@ -133,6 +136,9 @@ def test_read_groups_by_table_filters_and_keeps_requested_order(tmp_path: Path) 
     assert series[0].y == [200.0, 300.0]
     assert series[1].t == [1.0, 2.0]
     assert series[1].y == [2.0, 3.0]
+    assert series[0].label == "Aux.temperature"
+    assert series[1].label == "Consumer.y"
+    assert series[1].signal == "I1_Consumer_output.y"
     assert series[0].key == "{}:I1_Aux_output.temperature".format(source.run_id)
 
     decimated = source.read(["I1_Aux_output.temperature"], max_points=2)[0]
@@ -155,6 +161,8 @@ def test_latest_returns_newest_sample_per_signal(tmp_path: Path) -> None:
     assert values["I1_Aux_output.temperature"].time == 2.0
     assert values["I1_Consumer_output.name"].value == "c"
     assert values["I1_Consumer_output.name"].time == 2.0
+    assert values["I1_Consumer_output.name"].label == "Consumer.name"
+    assert values["I1_Consumer_output.name"].signal == "I1_Consumer_output.name"
     source.close()
 
 

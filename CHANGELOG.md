@@ -24,6 +24,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `set_override`/`clear_override` commands with no new command or endpoint;
   `at` remains available on the daemon/API for deterministic time-specific
   overrides.
+- GUI override visibility: Values rows whose explicit target is active in
+  `list_overrides` swap button emphasis (Clear primary, Apply secondary), so all
+  active rows are marked at once, and the Active overrides list moved from the
+  Values panel into its own Overrides dock tab between Values and Console.
 - GUI plot legend/toggle strip moved above the canvas as a scrollable flow row,
   so it no longer overlays the x-axis or the plotted data.
 - GUI history and selection sync: adding a plotted signal loads its full history,
@@ -101,6 +105,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- GUI SQLite signal labels now use the compact `model.variable` form (for
+  example `Consumer.y` instead of `I1_Consumer_output.y`) in the plot legend and
+  Values rows, so the `I<run_id>_` table prefix no longer consumes the 220 px
+  legend ellipsis. The stable `SignalInfo.name` key stays table-qualified, and
+  the full name remains available as the Values row title / signal name. A
+  single plotted run now shows only the signal label in the legend; two or more
+  distinct runs add the run label (`run — label`) so same-named signals stay
+  distinguishable, while the full text remains in the row title and `aria`
+  labels.
 - CSV recording now flushes every 1 s by default (`recording.csv.flush_interval`
   defaults to `1.0`); an explicit `0` keeps the old 500-row ring buffering.
   The bundled embrace configs set 0.2 s. Live GUI plots no longer stop when

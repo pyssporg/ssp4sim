@@ -121,7 +121,7 @@ authentication.
 | Plots | Canvas time-series with several signals per plot, several plot tabs, fit/zoom/pan, normalize; Follow fits all history by default, and a positive numeric Window (s) rolls that many seconds |
 | Compare | The same signal from two runs is two distinct series; legend labels include the run |
 | Values | Latest value and timestamp per selected signal, larger read-out, inline `k`/`m` Apply/Clear for an engine override, and a `×` remove action |
-| Overrides | Engine-side per-row Apply/Clear with an explicit signal target (`input` for parameter/input rows, `output` for output rows); the Active overrides list reflects `list_overrides`; no manual target form or local plot transform |
+| Overrides | Engine-side per-row Apply/Clear with an explicit signal target (`input` for parameter/input rows, `output` for output rows); the Overrides dock tab lists the `list_overrides` timeline; no manual target form or local plot transform |
 | Console | On-demand dock tab for daemon events, command responses, and fetch errors; unread dot while hidden |
 
 Live plotting polls the active run every second and appends only new samples;
@@ -144,9 +144,20 @@ fallback.
 The control strip sits under the top bar, the signal tree fills the left column,
 and the runs ribbon is on the right. The plot legend/toggle strip sits above the
 canvas, so it never covers the axes; the centre stacks the plot over a dock with
-`Values` and `Console` tabs. `Values` is the default tab, so the table gets the
-dock's full width and height; `Console` is opened on demand and shows an unread
-dot for new events. Per-tick `time` events are not written to the console.
+`Values`, `Overrides`, and `Console` tabs. `Values` is the default tab, so the
+table gets the dock's full width and height; `Overrides` lists the active
+override timeline and fills the panel area, and `Console` is opened on demand
+and shows an unread dot for new events. Per-tick `time` events are not written
+to the console.
+
+Legend rows and Values rows use the source's human-readable `label`; for SQLite
+a recorded column such as `I1_Consumer_output.y` displays as `Consumer.y`, so
+the `I<run_id>_` table prefix does not consume the strip's 220 px ellipsis. The
+full table-qualified name stays available as the Values row title and signal
+key/name. A single plotted run shows only the signal `label` in the legend; when
+two or more distinct runs are plotted, the visible text adds the run label
+(`${runLabel} — ${label}`) so same-named signals stay distinguishable. Each
+legend row keeps the full `run — label` text in its `title` and `aria` state.
 
 ## Variable Selection And Overrides
 
@@ -177,13 +188,15 @@ defaults. Clear sends `clear_override` for the same `(side, model, name)`
 target. The engine applies `y = k x + m` at the next macro-step boundary, so
 past samples and already-plotted history are unchanged; only new simulated
 values reflect the override. This requires a running or paused run. After a
-successful Apply or Clear, keyboard focus moves to the opposite button. The
-engine also accepts `at` for deterministic time-specific overrides; the per-row
-controls do not set it.
+successful Apply or Clear, keyboard focus moves to the opposite button. A row
+whose explicit target appears in `list_overrides` shows Clear as the primary
+button and Apply as the secondary style, so every active row is marked at once
+without relying on focus. The engine also accepts `at` for deterministic
+time-specific overrides; the per-row controls do not set it.
 
-When overrides are active, **Active overrides** above the table mirrors the
-daemon's `list_overrides` timeline (`side model.name: y = kx + m`) and refreshes
-after each row Apply or Clear. The GUI uses the target fields supplied by the
+When overrides are active, the **Overrides** dock tab lists the daemon's
+`list_overrides` timeline (`side model.name: y = kx + m`) and refreshes after
+each row Apply or Clear. The GUI uses the target fields supplied by the
 result source, including the input-side target of recorded parameter rows; there
 is no target-discovery call or manual target form. Row overrides still require
 an initialized scalar target, and `unknown_variable`, `unsupported_type`,
@@ -194,7 +207,8 @@ Save sends `snapshot(path)` and Restore sends `restore(path, start=true)`.
 Snapshot is accepted only while running or paused, and only for FMUs that
 support get/set and serialization of FMU state; a failed snapshot arrives as a
 `snapshot` event. Restore rebuilds the run from the checkpoint and requires the
-same SSP content.
+same SSP content. A checkpoint does not store active Values/Overrides Apply
+entries, so Restore starts with no overrides; re-apply them afterward.
 
 ## Result Artifacts And Live Data
 
@@ -299,4 +313,6 @@ package (or its dependencies) to run them.
   state; the bundled `embrace` models do not, so a snapshot fails with an engine
   error. The configured `simulation.ssp` path must also exist exactly as
   written for the snapshot fingerprint.
+- A snapshot stores FMU state, time, and resolver frontiers, not the active
+  override set; overrides are not restored with the checkpoint.
 - CSV does not escape commas, quotes, or newlines in signal names/string values.
