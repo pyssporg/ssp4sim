@@ -53,13 +53,16 @@ def load_roles(artifact: Path) -> Dict[str, str]:
     return roles
 
 
-def _owner_and_leaf(qualified: str) -> Tuple[str, str]:
-    owner, _, leaf = qualified.rpartition(".")
-    if not owner:
-        # A bare connector name has no owner; keep it under the same fallback
+def _model_and_variable(qualified: str) -> Tuple[str, str]:
+    model, separator, variable = qualified.partition(".")
+    if not separator:
+        # A bare connector name has no model; keep it under the same fallback
         # model the tree uses for flat signal paths.
-        return "signals", leaf or qualified
-    return owner, leaf or qualified
+        return "signals", qualified
+    # Only the first segment is the model. Connector names may contain dots
+    # (``ECS_HW.AirToL_HEX.Kst``), and those belong to the variable, just like
+    # dotted column names of recorded signals.
+    return model, variable or qualified
 
 
 def parameter_signals(
@@ -81,15 +84,15 @@ def parameter_signals(
         if name in seen:
             continue
         seen.add(name)
-        owner, leaf = _owner_and_leaf(qualified)
+        model, variable = _model_and_variable(qualified)
         rows.append(
             SignalInfo(
                 name=name,
                 label=qualified,
                 kind="unknown",
-                group="{}.parameters".format(owner),
+                group="{}.parameters".format(model),
                 plottable=False,
-                path=[owner, "parameters", leaf],
+                path=[model, "parameters", variable],
                 causality=causality,
                 recorded=False,
             )

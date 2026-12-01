@@ -283,6 +283,24 @@ def test_roles_set_causality_and_append_parameter_only_rows(tmp_path: Path) -> N
     source.close()
 
 
+def test_parameter_rows_stay_under_their_model(tmp_path: Path) -> None:
+    path = _shared_database(tmp_path)
+    (tmp_path / "start_values.csv").write_text(
+        "3, Consumer.y, 0\n"
+        "0, Consumer.cd.gin[1], 1\n",
+        encoding="utf-8",
+    )
+    source = SqliteResultSource(path, run_id=1)
+
+    signals = {signal.name: signal for signal in source.signals()}
+    model = signals["I1_Consumer_output.y"].path[0]
+
+    gin = signals["param:Consumer.cd.gin[1]"]
+    assert gin.path == [model, "parameters", "cd.gin[1]"]
+    assert gin.group == "{}.parameters".format(model)
+    source.close()
+
+
 def test_causality_falls_back_to_the_storage_suffix(tmp_path: Path) -> None:
     path = tmp_path / "suffix.sqlite"
     connection = sqlite3.connect(path)

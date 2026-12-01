@@ -47,12 +47,17 @@ def test_parameter_signals_builds_metadata_only_rows_without_duplicates() -> Non
         "Plant.y": "output",
         "bare": "parameter",
         "Plant.recorded": "parameter",
+        "ECS_HW.AirToL_HEX.Kst": "parameter",
     }
 
     rows = parameter_signals(roles, ["Plant.recorded", "param:Plant.calc"])
     by_name = {row.name: row for row in rows}
 
-    assert set(by_name) == {"param:Plant.kp", "param:bare"}
+    assert set(by_name) == {
+        "param:Plant.kp",
+        "param:bare",
+        "param:ECS_HW.AirToL_HEX.Kst",
+    }
     kp = by_name["param:Plant.kp"]
     assert kp.label == "Plant.kp"
     assert kp.kind == "unknown"
@@ -67,3 +72,8 @@ def test_parameter_signals_builds_metadata_only_rows_without_duplicates() -> Non
     assert bare.group == "signals.parameters"
     assert bare.path == ["signals", "parameters", "bare"]
     assert bare.recorded is False
+
+    kst = by_name["param:ECS_HW.AirToL_HEX.Kst"]
+    assert kst.group == "ECS_HW.parameters"
+    assert kst.path == ["ECS_HW", "parameters", "AirToL_HEX.Kst"]
+    assert kst.recorded is False
