@@ -121,7 +121,7 @@ authentication.
 | Plots | Canvas time-series with several signals per plot, several plot tabs, fit/zoom/pan, normalize; Follow fits all history by default, and a positive numeric Window (s) rolls that many seconds |
 | Compare | The same signal from two runs is two distinct series; legend labels include the run |
 | Values | Latest value and timestamp per selected signal, larger read-out, inline `k`/`m` Apply/Clear for an engine override, and a `×` remove action |
-| Overrides | Engine-side per-row output Apply/Clear; the Active overrides list reflects `list_overrides`; no manual target form or local plot transform |
+| Overrides | Engine-side per-row Apply/Clear with an explicit signal target (`input` for parameter/input rows, `output` for output rows); the Active overrides list reflects `list_overrides`; no manual target form or local plot transform |
 | Console | On-demand dock tab for daemon events, command responses, and fetch errors; unread dot while hidden |
 
 Live plotting polls the active run every second and appends only new samples;
@@ -169,20 +169,25 @@ selection. The plot status shows the active tab's series count and
 follow/window state after each change.
 
 Every numeric Values row has inline `k` and `m` inputs plus Apply and Clear.
-Apply sends `set_override` for the row's output target: `model` is the first
-path segment and `name` is the rest (`AdaptionUnit.CPUtime` →
-`output`, `AdaptionUnit`, `CPUtime`). Clear sends `clear_override` for the same
+Apply sends `set_override` for the row's explicit target from its signal
+metadata: parameter rows use `side: "input"` with `k` defaulting to `0` and `m`
+to the current value; recorded input rows also use `side: "input"` with
+`1`/`0` defaults, while output rows keep `side: "output"` with `1`/`0`
+defaults. Clear sends `clear_override` for the same `(side, model, name)`
 target. The engine applies `y = k x + m` at the next macro-step boundary, so
 past samples and already-plotted history are unchanged; only new simulated
 values reflect the override. This requires a running or paused run. After a
-successful Apply or Clear, keyboard focus moves to the opposite button.
+successful Apply or Clear, keyboard focus moves to the opposite button. The
+engine also accepts `at` for deterministic time-specific overrides; the per-row
+controls do not set it.
 
 When overrides are active, **Active overrides** above the table mirrors the
 daemon's `list_overrides` timeline (`side model.name: y = kx + m`) and refreshes
-after each row Apply or Clear. Input-side and custom targets are not exposed in the GUI; use the daemon
-or API when those are needed. Row overrides still require an initialized scalar
-target, and `unknown_variable`, `unsupported_type`, `bad_state`, and `bad_value`
-surface as toasts.
+after each row Apply or Clear. The GUI uses the target fields supplied by the
+result source, including the input-side target of recorded parameter rows; there
+is no target-discovery call or manual target form. Row overrides still require
+an initialized scalar target, and `unknown_variable`, `unsupported_type`,
+`bad_state`, and `bad_value` surface as toasts.
 
 The control card's state row saves and restores whole-simulation checkpoints:
 Save sends `snapshot(path)` and Restore sends `restore(path, start=true)`.
@@ -204,8 +209,10 @@ engine:
   Tables have no indexes; time-window queries scan.
 - **`start_values.csv`** beside a SQLite artifact supplies each connector's FMI
   causality; when it is absent, SQLite falls back to the `input`/`output` storage
-  suffix. Parameters and their metadata-only rows are read from this file only:
-  they have no recorded time series. CSV sources do not read the sidecar.
+  suffix. Tunable parameters are recorded as time series when
+  `simulation.recording.record_inputs` is enabled and appear under
+  `model > parameters`; fixed parameters without a series keep metadata-only
+  rows read from this file. CSV sources do not read the sidecar.
 
 The bundled `resources/embrace/embrace.json` records SQLite so the signal tree
 can show FMI roles and parameter rows; it sets a 0.2 s flush interval and records
@@ -260,12 +267,14 @@ package (or its dependencies) to run them.
 
 ## Limits
 
-- Configuration and parameters are startup-only; the daemon has no set-parameter
-  command. Edit the JSON and `reset`, or restart the daemon.
-- In SQLite runs, parameters are listed in the signal tree from
-  `start_values.csv`, but they are not recorded or plottable: the row shows
-  `not recorded`, its checkbox is disabled, and the Values panel never requests a
-  series for it. CSV runs have no parameter rows.
+- Configuration and fixed parameters are startup-only; the daemon has no
+  set-parameter command. Edit the JSON and `reset`, or restart the daemon.
+- In SQLite runs, tunable parameters are recorded as time series when
+  `simulation.recording.record_inputs` is enabled, so they are selectable and
+  plottable under `model > parameters`. Fixed parameters that are not recorded
+  are listed in the signal tree from `start_values.csv` as metadata-only rows:
+  the row shows `not recorded`, its checkbox is disabled, and the Values panel
+  never requests a series for it. CSV runs have no parameter rows.
 - There is no single-step command over the daemon.
 - Three run modes: `--run CONFIG` spawns a private `ssp4simd`, leaves the run
   `initialized` for the GUI Start button, and shuts the daemon down on exit (it
@@ -281,8 +290,10 @@ package (or its dependencies) to run them.
   value and press Set or Enter to apply it. Entering `0` keeps unlimited.
 - One active simulation per daemon.
 - Engine overrides need an explicit `(side, model, name)` target; per-row Apply
-  derives an output target from the signal path. The GUI has no target-discovery
-  call or manual target form, so input-side and custom targets are not exposed;
+  uses the target fields from the signal metadata (`input` for parameter rows,
+  `output` for output rows). The GUI has no target-discovery call or manual
+  target form, so custom targets are not exposed; `at` scheduling is available
+  on the daemon/API for deterministic time-specific overrides, and
   `list_overrides` shows only the active daemon timeline.
 - Snapshot/restore require a running or paused run and FMUs that can serialize
   state; the bundled `embrace` models do not, so a snapshot fails with an engine

@@ -95,6 +95,9 @@ def parameter_signals(
                 path=[model, "parameters", variable],
                 causality=causality,
                 recorded=False,
+                target_model=model,
+                target_name=variable,
+                target_side="input",
             )
         )
     return rows

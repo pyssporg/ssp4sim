@@ -11,11 +11,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - GUI signal tree role badges for SQLite runs: rows show `input`, `output`, or
   `parameter` from `start_values.csv` FMI causality metadata
-  (`calculatedParameter` is shown as `parameter`). SQLite parameters are listed
-  as metadata-only rows with a disabled checkbox and `not recorded`; they are
-  not recorded or plottable, and the Values panel requests only recorded series.
-  CSV runs show no role badges or parameter rows because their artifact does not
-  carry role metadata.
+  (`calculatedParameter` is shown as `parameter`). Tunable parameters recorded
+  because `simulation.recording.record_inputs` is enabled are selectable and
+  plottable under `model > parameters`; fixed parameters without a time series
+  stay metadata-only rows with a disabled checkbox and `not recorded`. CSV runs
+  show no role badges or parameter rows because their artifact does not carry
+  role metadata.
+- GUI parameter overrides: Values rows carry the result source's explicit
+  target, so parameter rows use `side: "input"` with `k=0` and `m` defaulting to
+  the current value; recorded input rows also use `side: "input"` with `1`/`0`,
+  while output rows keep `1`/`0`. Apply/Clear continue to use the existing
+  `set_override`/`clear_override` commands with no new command or endpoint;
+  `at` remains available on the daemon/API for deterministic time-specific
+  overrides.
 - GUI plot legend/toggle strip moved above the canvas as a scrollable flow row,
   so it no longer overlays the x-axis or the plotted data.
 - GUI history and selection sync: adding a plotted signal loads its full history,
@@ -35,9 +43,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   default speed `0`; the speed input suggests `1.0` for realtime and preserves
   typed values until Set or Enter.
 - GUI override and state controls: each numeric Values row applies engine-side
-  `set_override`/`clear_override` to its derived output target (no local plot
-  transform) and refreshes the Active overrides list from `list_overrides`; the
-  manual Engine override form is not exposed. The control card saves/restores
+  `set_override`/`clear_override` to its explicit signal target (`input` for
+  parameter rows, `output` for output rows; no local plot transform) and
+  refreshes the Active overrides list from `list_overrides`; the manual Engine
+  override form is not exposed. The control card saves/restores
   whole-simulation snapshots, and the HTTP proxy whitelist includes `snapshot`
   and `restore`.
 - Variable overrides (`REQ-016`, `REQ-017`): C++

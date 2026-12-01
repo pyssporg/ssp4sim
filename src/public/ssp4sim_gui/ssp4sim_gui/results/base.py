@@ -44,6 +44,9 @@ class SignalInfo:
     path: List[str] = field(default_factory=list)  # run-relative hierarchy, leaf last
     causality: str = ""    # FMI connector role; "" when unknown
     recorded: bool = True  # False for metadata-only parameter rows
+    target_model: str = ""  # engine override target model; "" when unknown
+    target_name: str = ""   # engine override target variable name
+    target_side: str = ""   # "input" | "output"; "" when unknown
 
 
 @dataclass(frozen=True)

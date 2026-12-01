@@ -23,6 +23,7 @@ namespace ssp4sim::analysis
     {
         name = var.name;
         type = SspItemType::ModelVariable;
+        variability = var.variability.value_or(ssp4cpp::fmi2::md::Variability::unknown);
         if (var.valueReference.has_value())
         {
             value_reference = var.valueReference.value();

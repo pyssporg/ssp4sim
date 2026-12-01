@@ -23,6 +23,8 @@ namespace ssp4sim::analysis
 
         types::DataType data_type = types::DataType::unknown;
 
+        types::Variability variability = types::Variability::unknown;
+
         ext::ParameterValue initial_value;
 
         std::vector<ssp4cpp::fmi2::md::fmi2ScalarVariable *> dependencies;

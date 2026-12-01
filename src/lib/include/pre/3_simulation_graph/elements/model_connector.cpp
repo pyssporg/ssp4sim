@@ -152,6 +152,42 @@ namespace ssp4sim::graph
         }
     }
 
+    void ConnectorInfo::copy_parameter_values(
+        std::unordered_map<std::string, ConnectorInfo> &connectors,
+        ssp4sim::signal::SignalStorage *storage,
+        int area)
+    {
+        for (auto &[name, connector] : connectors)
+        {
+            if (!connector.is_parameter || !connector.initial_value)
+            {
+                continue;
+            }
+
+            auto data_ptr = connector.initial_value->raw_ptr();
+            if (data_ptr == nullptr)
+            {
+                continue;
+            }
+
+            auto item = storage->get_item(area, connector.index);
+            if (connector.type == types::DataType::string)
+            {
+                *(std::string *)item = *(std::string *)data_ptr;
+            }
+            else
+            {
+                std::memcpy(item, data_ptr, connector.initial_value->size);
+            }
+
+            IF_LOG({
+                auto data_type_str = ssp4sim::ext::fmi2::enums::data_type_to_string(connector.type, item);
+                LOG_DEBUG(storage->log, "[{func}] Refresh parameter {name}, data: {data}",
+                          __func__, name, data_type_str);
+            });
+        }
+    }
+
     void ConnectorInfo::apply_input_derivatives(std::unordered_map<std::string, ConnectorInfo> &inputs,
                                                 std::size_t area)
     {

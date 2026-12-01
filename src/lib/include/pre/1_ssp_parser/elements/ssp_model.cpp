@@ -92,6 +92,7 @@ SspModel::SspModel(std::string name_,
             // in graph_builder.cpp, which matches this naming.
             auto connector_name = name + "." + var.name;
             auto c = SspConnector(connector_name, value_reference, type, causality);
+            c.variability = var.variability.value_or(types::Variability::unknown);
 
             auto start_value = ext::fmi2::model_variables::get_variable_start_value(var);
             if (start_value != nullptr)

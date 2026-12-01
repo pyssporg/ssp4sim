@@ -1454,8 +1454,12 @@ async function refreshValues() {
           continue;
         }
         if (!state.runs.has(runId)) continue;
+        const infos = new Map(
+          (entry.info.signals || []).map((signal) => [signal.name, signal]),
+        );
         for (const value of data?.values || []) {
           if (!entry.selected.has(value.signal)) continue;
+          const info = infos.get(value.signal) || {};
           rows.push({
             runId,
             runLabel: entry.info.label || runId,
@@ -1464,6 +1468,10 @@ async function refreshValues() {
             value: value.value,
             kind: value.kind,
             time: value.time,
+            causality: info.causality || '',
+            target_model: info.target_model || '',
+            target_name: info.target_name || '',
+            target_side: info.target_side || '',
           });
         }
       } catch (err) {
@@ -1506,12 +1514,17 @@ function createValueRow(row) {
   const numeric = row.kind !== 'string';
 
   if (numeric) {
+    const isParameter =
+      row.causality === 'parameter' || row.causality === 'calculatedParameter';
+    const currentValue = Number(row.value);
+    const parameterM = Number.isFinite(currentValue) ? String(currentValue) : '0';
+
     kInput = document.createElement('input');
     kInput.type = 'number';
     kInput.step = '0.1';
     kInput.className = 'override-input override-k';
     kInput.placeholder = 'k';
-    kInput.value = '1';
+    kInput.value = isParameter ? '0' : '1';
     kInput.setAttribute('aria-label', `k for ${row.label || row.signal}`);
 
     mInput = document.createElement('input');
@@ -1519,7 +1532,7 @@ function createValueRow(row) {
     mInput.step = '0.1';
     mInput.className = 'override-input override-m';
     mInput.placeholder = 'm';
-    mInput.value = '0';
+    mInput.value = isParameter ? parameterM : '0';
     mInput.setAttribute('aria-label', `m for ${row.label || row.signal}`);
 
     const formula = (text) => el('span', 'override-formula', text);
@@ -1539,6 +1552,13 @@ function createValueRow(row) {
     );
 
     const target = () => {
+      if (row.target_side && row.target_model && row.target_name) {
+        return {
+          side: row.target_side,
+          model: row.target_model,
+          name: row.target_name,
+        };
+      }
       const parts = String(row.signal).split('.').filter(Boolean);
       if (parts.length < 2) return null;
       return { side: 'output', model: parts[0], name: parts.slice(1).join('.') };

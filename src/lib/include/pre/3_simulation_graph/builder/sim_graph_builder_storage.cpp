@@ -24,6 +24,7 @@ namespace ssp4sim::graph
 
         info.value_ref = connector->value_reference;
         info.fmu = model->fmu.get();
+        info.variability = connector->variability;
 
         // Store the initial value if available
         info.initial_value = std::make_unique<ext::ParameterValue>(connector->initial_value);
@@ -42,8 +43,23 @@ namespace ssp4sim::graph
         }
         else if (connector->causality == types::Causality::parameter)
         {
-            info.index = static_cast<uint32_t>(-1);
-            model->parameters[connector->name] = std::move(info);
+            if (connector->variability == types::Variability::tunable)
+            {
+                // Tunable parameters reuse the input area so the existing
+                // override/write/record paths treat them like any other input.
+                info.index = static_cast<uint32_t>(model->input_area->add_variable(
+                    connector->name, connector->data_type, model->maxOutputDerivativeOrder));
+                info.storage = model->input_area.get();
+                info.is_parameter = true;
+                model->inputs[connector->name] = std::move(info);
+            }
+            else
+            {
+                // Constant/fixed parameters are startup-only and never enter
+                // the input area.
+                info.index = static_cast<uint32_t>(-1);
+                model->parameters[connector->name] = std::move(info);
+            }
         }
     }
 

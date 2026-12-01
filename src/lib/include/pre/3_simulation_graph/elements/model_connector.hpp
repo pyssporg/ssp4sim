@@ -38,6 +38,9 @@ namespace ssp4sim::graph
         handler::FmuInfo *fmu;
         signal::SignalStorage *storage;
 
+        types::Variability variability = types::Variability::unknown;
+        bool is_parameter = false;
+
         ssp4cpp::utils::log::Logger* log = nullptr;
 
         std::unique_ptr<ssp4sim::ext::ParameterValue> initial_value;
@@ -71,6 +74,13 @@ namespace ssp4sim::graph
         static void apply_overrides(std::unordered_map<std::string, ConnectorInfo> &connectors,
                                     signal::SignalStorage *storage,
                                     int area);
+
+        /// Copy each tunable parameter's start value into its slot in \p area.
+        /// Called before apply_overrides so a cleared override exposes the
+        /// start value instead of whatever the recycled ring slot held.
+        static void copy_parameter_values(std::unordered_map<std::string, ConnectorInfo> &connectors,
+                                          signal::SignalStorage *storage,
+                                          int area);
 
         static void apply_input_derivatives(std::unordered_map<std::string, ConnectorInfo> &inputs,
                                             std::size_t area);

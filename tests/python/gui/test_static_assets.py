@@ -343,6 +343,42 @@ def test_engine_override_and_snapshot_contract() -> None:
     assert "OVERRIDE_STORAGE_KEY" not in script, "viewer override storage must be gone"
 
 
+def test_parameter_rows_use_explicit_override_targets() -> None:
+    script = APP.read_text(encoding="utf-8")
+
+    refresh_fn = script[
+        script.index("async function refreshValues(") : script.index(
+            "function createValueRow("
+        )
+    ]
+    for field in ("target_model", "target_name", "target_side"):
+        assert f"info.{field}" in refresh_fn, (
+            f"Values rows must carry SignalInfo {field}"
+        )
+
+    row_fn = script[
+        script.index("function createValueRow(") : script.index(
+            "function updateValueRow("
+        )
+    ]
+    for field in ("target_model", "target_name", "target_side"):
+        assert f"row.{field}" in row_fn, (
+            f"override target must prefer the row's explicit {field}"
+        )
+    assert "const isParameter =" in row_fn
+    assert "row.causality === 'parameter'" in row_fn
+    assert "row.causality === 'calculatedParameter'" in row_fn
+    assert "kInput.value = isParameter ? '0' : '1';" in row_fn, (
+        "parameter rows must default k=0 while output rows keep k=1"
+    )
+    assert "mInput.value = isParameter ? parameterM : '0';" in row_fn, (
+        "parameter rows must default m to the current value"
+    )
+    assert "sendCommand('set_override'" in row_fn
+    assert "sendCommand('clear_override'" in row_fn
+    assert "OVERRIDE_STORAGE_KEY" not in script
+
+
 def test_history_load_and_selection_sync_contract() -> None:
     script = APP.read_text(encoding="utf-8")
 

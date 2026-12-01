@@ -23,6 +23,7 @@ set(SSP4SIM_INTEGRATION_TESTS
   ${CMAKE_CURRENT_SOURCE_DIR}/simulation/test_dependency_init.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/simulation/test_initialization_strategy.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/simulation/test_graph_builder_dedup.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/simulation/test_tunable_parameters.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/simulation/test_simulation_lifecycle.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/simulation/test_snapshot.cpp
 )

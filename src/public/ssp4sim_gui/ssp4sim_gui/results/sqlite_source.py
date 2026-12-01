@@ -34,6 +34,27 @@ class _Column:
 
 
 _RUN_TABLE = re.compile(r"^I(\d+)_")
+_STORAGE_TOKENS = ("parameters", "input", "output")
+
+
+def _split_table_suffix(suffix: str) -> Tuple[str, str]:
+    """Split a sanitized table suffix into ``(model, storage)``.
+
+    Model names may contain underscores (``ECS_HW_input``), so the known
+    storage token is matched from the right. Unknown tables keep the legacy
+    first-underscore split.
+    """
+    for token in _STORAGE_TOKENS:
+        if suffix == token:
+            return "signals", token
+        marker = "_" + token
+        if suffix.endswith(marker):
+            model = suffix[: -len(marker)] or "signals"
+            return model, token
+    parts = suffix.split("_")
+    model = parts[0] or "signals"
+    storage = "_".join(parts[1:]) or model
+    return model, storage
 
 
 def _quote_identifier(name: str) -> str:
@@ -197,9 +218,7 @@ class SqliteResultSource:
                     )
                     if prefix and suffix.startswith(prefix):
                         suffix = suffix[len(prefix) :]
-                    parts = suffix.split("_")
-                    model = parts[0] or "signals"
-                    storage = "_".join(parts[1:]) or model
+                    model, storage = _split_table_suffix(suffix)
                     qualified = "{}.{}".format(model, column.name)
                     causality = self._roles.get(qualified, "")
                     if not causality:
@@ -207,17 +226,32 @@ class SqliteResultSource:
                             causality = "input"
                         elif storage.endswith("output"):
                             causality = "output"
+                    if causality in ("parameter", "calculatedParameter"):
+                        path = [model, "parameters", column.name]
+                        group = "{}.parameters".format(model)
+                    else:
+                        path = [model, storage, column.name]
+                        group = table
+                    if causality in ("parameter", "calculatedParameter", "input"):
+                        target_side = "input"
+                    elif causality == "output":
+                        target_side = "output"
+                    else:
+                        target_side = ""
                     qualified_names.append(qualified)
                     recorded.append(
                         SignalInfo(
                             name=name,
                             label=name,
                             kind=column.kind,
-                            group=table,
+                            group=group,
                             plottable=column.kind != "string",
-                            path=[model, storage, column.name],
+                            path=path,
                             causality=causality,
                             recorded=True,
+                            target_model=model,
+                            target_name=column.name,
+                            target_side=target_side,
                         )
                     )
             result = recorded + parameter_signals(self._roles, qualified_names)

@@ -266,7 +266,9 @@ def test_roles_set_causality_and_append_parameter_only_rows(tmp_path: Path) -> N
 
     assert signals["I1_Consumer_output.y"].causality == "output"
     assert signals["I1_Consumer_output.y"].recorded is True
+    assert signals["I1_Consumer_output.y"].target_side == "output"
     assert signals["I1_Consumer_output.count"].causality == "input"
+    assert signals["I1_Consumer_output.count"].target_side == "input"
     # No role entry: the storage suffix supplies the role.
     assert signals["I1_Consumer_output.name"].causality == "output"
     assert "Consumer.unrecorded" not in signals
@@ -279,6 +281,11 @@ def test_roles_set_causality_and_append_parameter_only_rows(tmp_path: Path) -> N
     assert kp.path == ["Consumer", "parameters", "kP"]
     assert kp.recorded is False
     assert kp.causality == "parameter"
+    assert (kp.target_model, kp.target_name, kp.target_side) == (
+        "Consumer",
+        "kP",
+        "input",
+    )
     assert signals["param:Consumer.calc"].recorded is False
     source.close()
 
@@ -298,6 +305,55 @@ def test_parameter_rows_stay_under_their_model(tmp_path: Path) -> None:
     gin = signals["param:Consumer.cd.gin[1]"]
     assert gin.path == [model, "parameters", "cd.gin[1]"]
     assert gin.group == "{}.parameters".format(model)
+    source.close()
+
+
+def test_multi_segment_model_parameter_targets(tmp_path: Path) -> None:
+    path = tmp_path / "params.sqlite"
+    connection = sqlite3.connect(path)
+    try:
+        connection.execute(
+            "CREATE TABLE ssp4sim_run_counter (run_id INTEGER PRIMARY KEY)"
+        )
+        connection.execute("INSERT INTO ssp4sim_run_counter (run_id) VALUES (1)")
+        connection.execute(
+            'CREATE TABLE "I1_ECS_HW_input" ('
+            '"timestamp_ns" INTEGER NOT NULL, '
+            '"simulation_time_s" REAL NOT NULL, '
+            '"k" REAL NOT NULL, '
+            '"u" REAL NOT NULL)'
+        )
+        connection.executemany(
+            'INSERT INTO "I1_ECS_HW_input" VALUES (?, ?, ?, ?)',
+            [(1, 0.0, 2.5, 10.0), (2, 1.0, 3.5, 20.0)],
+        )
+        connection.commit()
+    finally:
+        connection.close()
+    (tmp_path / "start_values.csv").write_text(
+        "0, ECS_HW.k, 2.5\n"
+        "2, ECS_HW.u, 10\n",
+        encoding="utf-8",
+    )
+
+    source = SqliteResultSource(path)
+    signals = {signal.name: signal for signal in source.signals()}
+
+    k = signals["I1_ECS_HW_input.k"]
+    assert k.recorded is True
+    assert k.causality == "parameter"
+    assert k.path == ["ECS_HW", "parameters", "k"]
+    assert k.group == "ECS_HW.parameters"
+    assert (k.target_model, k.target_name, k.target_side) == ("ECS_HW", "k", "input")
+
+    u = signals["I1_ECS_HW_input.u"]
+    assert u.causality == "input"
+    assert u.path == ["ECS_HW", "input", "u"]
+    assert (u.target_model, u.target_name, u.target_side) == ("ECS_HW", "u", "input")
+
+    series = source.read(["I1_ECS_HW_input.k"])[0]
+    assert series.t == [0.0, 1.0]
+    assert series.y == [2.5, 3.5]
     source.close()
 
 

@@ -229,9 +229,14 @@ namespace ssp4sim::graph
             access_resolver->copy_model_inputs(this, target_area, step_start, step_end);
         }
 
+        // Refresh tunable parameter base values before overrides transform
+        // them, so a cleared override restores the start value.
+        ConnectorInfo::copy_parameter_values(inputs, input_area.get(), target_area);
+
         ConnectorInfo::apply_overrides(inputs, input_area.get(), target_area);
 
-        // record input data if record_inputs config is enabled
+        // record input data if record_inputs config is enabled; tunable
+        // parameters live here too, so they are recorded with the inputs.
         if (record_inputs)
         {
             input_area->flag_new_data(target_area);

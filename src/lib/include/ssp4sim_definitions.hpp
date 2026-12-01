@@ -10,6 +10,7 @@ namespace ssp4sim::types
     using IWritable = ssp4cpp::utils::interfaces::IWritable;
     using Causality = ssp4cpp::fmi2::md::Causality;
     using DataType = ssp4cpp::fmi2::md::FmiType;
+    using Variability = ssp4cpp::fmi2::md::Variability;
 }
 
 
