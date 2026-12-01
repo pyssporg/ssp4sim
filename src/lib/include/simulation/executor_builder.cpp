@@ -10,6 +10,7 @@
 #include "executor/seidel/seidel_serial.hpp"
 #include "executor/seidel/seidel_parallel.hpp"
 #include "executor/loop_aware/la2_builder.hpp"
+#include "executor/graph_copy.hpp"
 
 #include "resolver/data_access_resolver.hpp"
 
@@ -158,7 +159,11 @@ namespace ssp4sim::graph
                                      options_.method + "' matches variants: " + names);
         }
 
-        return matches[0]->factory(std::move(nodes));
+        // Hand every executor a disposable copy of the graph. Assembly may
+        // rewire it freely; the simulation graph keeps its original adjacency
+        // for dependency initialization and later consumers.
+        auto graph = copy_graph(nodes);
+        return matches[0]->factory(std::move(graph));
     }
 
 }

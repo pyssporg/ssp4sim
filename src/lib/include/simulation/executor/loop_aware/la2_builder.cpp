@@ -104,9 +104,8 @@ namespace ssp4sim::graph
             component_children.push_back(std::move(repr));
         }
 
-        // 3. Condense the graph: loop SCCs are replaced in the adjacency by
-        //    their executor node. SerialSeidel then runs the component DAG
-        //    exactly as it runs any flat graph.
+        // 3. Condense the executor's copy of the graph. The original model
+        //    adjacency is untouched because ExecutorBuilder handed us a copy.
         ssp4sim::utils::graph::condense_component_dag(
             analysis.component_dag(), representatives);
 
@@ -130,12 +129,20 @@ namespace ssp4sim::graph
         //    ExecutorBuilder factories use (install_resolver over every model,
         //    nested or not, so the assembler's resolver is authoritative).
         //    Other executors are constructed resolver-free.
+        std::vector<Invocable *> resolver_nodes;
+        resolver_nodes.reserve(nodes.size());
+        for (auto &node : nodes)
+        {
+            resolver_nodes.push_back(node->resolver_target());
+        }
+
         std::vector<std::size_t> scc_of;
         for (std::size_t si = 0; si < sccs.size(); ++si)
         {
             for (auto *node : sccs[si])
             {
-                const auto idx = static_cast<std::size_t>(node->id);
+                const auto idx = static_cast<std::size_t>(
+                    static_cast<Invocable *>(node)->resolver_target()->id);
                 if (scc_of.size() <= idx)
                 {
                     scc_of.resize(idx + 1, ssp4sim::scheduling::DataAccessResolver::no_producer);
@@ -144,7 +151,7 @@ namespace ssp4sim::graph
             }
         }
         auto resolver = std::make_shared<ssp4sim::scheduling::La2DataAccessResolver>(
-            raw, std::move(scc_of));
+            resolver_nodes, std::move(scc_of));
         install_resolver(nodes, std::move(resolver));
 
         LOG_INFO(log, "[{func}] La2 stack: {n} SCCs, outer {outer}",

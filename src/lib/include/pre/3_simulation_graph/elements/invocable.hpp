@@ -57,6 +57,10 @@ namespace ssp4sim::graph
 
         virtual uint64_t invoke(StepData data) = 0;
 
+        /// The node whose resolver/storage identity this object fronts.
+        /// Identity for real models; a graph-copy proxy forwards to its target.
+        virtual Invocable *resolver_target() { return this; }
+
         std::string to_string() const override;
     };
 }

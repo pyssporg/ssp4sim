@@ -9,8 +9,6 @@
 
 #include "config.hpp"
 
-#include "pre/3_simulation_graph/elements/model_fmu.hpp"
-
 #include "utils/time/time.hpp"
 
 #include <assert.h>
@@ -50,7 +48,7 @@ namespace ssp4sim::graph
         }
 
         // Run the model forward in substeps of substep_size until step_data.end_time, invoking the model once per substep.
-        void invoke_sub_step(FmuModel *models, const StepData &step_data, uint64_t substep_size)
+        void invoke_sub_step(Invocable *models, const StepData &step_data, uint64_t substep_size)
         {
             while (models->current_time < step_data.end_time)
             {
@@ -75,8 +73,7 @@ namespace ssp4sim::graph
             });
             for (auto &node : _nodes_)
             {
-                auto model = (FmuModel *)node;
-                invoke_sub_step(model, step_data, substep_size);
+                invoke_sub_step(node, step_data, substep_size);
             }
         }
     };

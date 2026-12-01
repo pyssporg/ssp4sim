@@ -37,7 +37,7 @@ namespace ssp4sim::graph
     {
         for (const auto &node : nodes)
         {
-            if (auto *fmu = dynamic_cast<ssp4sim::graph::FmuModel *>(node.get()))
+            if (auto *fmu = dynamic_cast<ssp4sim::graph::FmuModel *>(node->resolver_target()))
             {
                 fmu->access_resolver = resolver;
             }
@@ -55,7 +55,7 @@ namespace ssp4sim::graph
         raw.reserve(nodes.size());
         for (const auto &node : nodes)
         {
-            raw.push_back(node.get());
+            raw.push_back(node->resolver_target());
         }
 
         std::shared_ptr<ssp4sim::scheduling::DataAccessResolver> resolver =
