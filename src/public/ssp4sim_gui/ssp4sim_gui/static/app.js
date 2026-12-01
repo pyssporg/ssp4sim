@@ -7,8 +7,9 @@ const state = {
   tabs: [],
   activeTabId: null,
   runs: new Map(),
-  follow: false,
+  follow: true,
   normalize: false,
+  windowSec: 0,
   liveTimer: null,
   stateTimer: null,
   runsTimer: null,
@@ -409,6 +410,7 @@ function applyState(data) {
     log(`state failure: ${errText(body.error)}`, 'err');
     return;
   }
+  const previousState = state.simState;
   const sessionId =
     typeof body.session_id === 'string' && body.session_id ? body.session_id : null;
   if (sessionId && state.retiredSessions.has(sessionId)) {
@@ -442,6 +444,13 @@ function applyState(data) {
   updateControlUi();
   updateTimeUi();
   updateSpeedUi();
+  if (
+    previousState !== state.simState &&
+    SNAPSHOT_FINISHED_STATES.has(state.simState) &&
+    state.backendConnected
+  ) {
+    void refreshActiveOverrides();
+  }
 }
 
 function applyBackendStatus(data) {
@@ -580,17 +589,24 @@ function syncActivePlot() {
   if (!plot) return;
   const tab = activeTab();
   plot.setSeries(tabSeriesArray(tab));
+  plot.setWindow(state.windowSec);
   plot.setFollow(state.follow);
   plot.setNormalize(state.normalize);
   plot.render();
   updateEmptyOverlay();
+  updatePlotStatus();
+}
+
+function updatePlotStatus() {
   const status = $('plot-status');
-  if (status) {
-    const parts = [`${tab ? tab.series.size : 0} series`];
-    if (state.follow) parts.push('follow');
-    if (state.normalize) parts.push('normalized');
-    status.textContent = parts.join(' · ');
+  if (!status) return;
+  const tab = activeTab();
+  const parts = [`${tab ? tab.series.size : 0} series`];
+  if (state.follow) {
+    parts.push(state.windowSec > 0 ? `window ${state.windowSec}s` : 'follow');
   }
+  if (state.normalize) parts.push('normalized');
+  status.textContent = parts.join(' · ');
 }
 
 function createTab(title) {
@@ -662,22 +678,30 @@ function closeTab(id) {
   }
   const index = state.tabs.findIndex((tab) => tab.id === id);
   if (index < 0) return;
+  const series = Array.from(state.tabs[index].series.values());
   state.tabs.splice(index, 1);
   if (state.activeTabId === id) {
     const next = state.tabs[Math.max(0, index - 1)] || state.tabs[0];
     state.activeTabId = next.id;
   }
+  for (const item of series) unselectIfUnplotted(item.runId, item.signal);
   renderTabs();
   syncActivePlot();
+  renderSignalTree();
+  updateSignalCount();
+  void refreshValues();
 }
 
 function handleLegendRemove(seriesOrKey) {
   const key = typeof seriesOrKey === 'string' ? seriesOrKey : seriesOrKey && seriesOrKey.key;
   const tab = activeTab();
   if (!tab || !key) return;
+  const series = tab.series.get(key);
+  if (!series) return;
   if (tab.series.delete(key)) {
-    if (tab.id === state.activeTabId && plot) plot.removeSeries(key);
-    updateEmptyOverlay();
+    if (plot) plot.removeSeries(key);
+    unselectIfUnplotted(series.runId, series.signal);
+    refreshSelectionPanels();
     log(`removed ${key} from ${tab.title}`, 'ok');
   }
 }
@@ -703,18 +727,90 @@ function setNormalize(on) {
 function clearPlot() {
   const tab = activeTab();
   if (!tab) return;
+  const removed = Array.from(tab.series.values());
   tab.series.clear();
+  for (const series of removed) unselectIfUnplotted(series.runId, series.signal);
   syncActivePlot();
+  renderSignalTree();
+  updateSignalCount();
+  void refreshValues();
   log(`cleared ${tab.title}`, 'ok');
 }
 
 function clearSelection() {
-  for (const entry of state.runs.values()) entry.selected.clear();
+  for (const entry of state.runs.values()) {
+    entry.selected.clear();
+    entry.cursors.clear();
+  }
+  for (const tab of state.tabs) tab.series.clear();
+  for (const [key, rowState] of Array.from(state.valueRows.entries())) {
+    rowState.tr.remove();
+    state.valueRows.delete(key);
+  }
+  syncActivePlot();
   renderSignalTree();
   updateSignalCount();
   renderValues([]);
   void refreshValues();
   log('cleared signal selection', 'ok');
+}
+
+function hasPlottedSignal(runId, signal) {
+  const key = `${runId}:${signal}`;
+  return state.tabs.some((tab) => tab.series.has(key));
+}
+
+function dropCachedValueRow(runId, signal) {
+  const cachedKey = valueKey(runId, signal);
+  const cached = state.valueRows.get(cachedKey);
+  if (!cached) return;
+  cached.tr.remove();
+  state.valueRows.delete(cachedKey);
+  const count = $('values-count');
+  if (count) count.textContent = String(state.valueRows.size);
+}
+
+function unselectIfUnplotted(runId, signal) {
+  if (hasPlottedSignal(runId, signal)) return false;
+  const entry = state.runs.get(runId);
+  if (!entry) return false;
+  const changed = entry.selected.delete(signal);
+  entry.cursors.delete(signal);
+  dropCachedValueRow(runId, signal);
+  return changed;
+}
+
+function removeSignalFromAllTabs(runId, signal) {
+  const key = `${runId}:${signal}`;
+  let activeChanged = false;
+  for (const tab of state.tabs) {
+    if (tab.series.delete(key) && tab.id === state.activeTabId) activeChanged = true;
+  }
+  if (activeChanged && plot) plot.removeSeries(key);
+  return activeChanged;
+}
+
+function refreshSelectionPanels() {
+  renderSignalTree();
+  updateSignalCount();
+  updatePlotStatus();
+  updateEmptyOverlay();
+  const count = $('values-count');
+  if (count) count.textContent = String(state.valueRows.size);
+  void refreshValues();
+}
+
+function removeValueSignal(runId, signal) {
+  const key = `${runId}:${signal}`;
+  const entry = state.runs.get(runId);
+  if (entry) {
+    entry.selected.delete(signal);
+    entry.cursors.delete(signal);
+  }
+  removeSignalFromAllTabs(runId, signal);
+  dropCachedValueRow(runId, signal);
+  refreshSelectionPanels();
+  log(`removed ${key} from values and plots`, 'ok');
 }
 
 function plotSelected() {
@@ -827,7 +923,7 @@ function renderActiveOverrides(overrides) {
     if (!item || typeof item !== 'object') continue;
     box.appendChild(el('div', 'override-line', formatOverride(item)));
   }
-  if (box.childElementCount === 0) box.textContent = 'No engine overrides active.';
+  box.classList.toggle('hidden', box.childElementCount === 0);
 }
 
 async function refreshActiveOverrides() {
@@ -835,43 +931,6 @@ async function refreshActiveOverrides() {
   const list = data && Array.isArray(data.overrides) ? data.overrides : [];
   renderActiveOverrides(list);
   return data;
-}
-
-function overrideInputs() {
-  const side = $('override-side')?.value === 'input' ? 'input' : 'output';
-  const model = ($('override-model')?.value || '').trim();
-  const name = ($('override-name')?.value || '').trim();
-  const kRaw = ($('override-k')?.value || '').trim();
-  const mRaw = ($('override-m')?.value || '').trim();
-  return { side, model, name, kRaw, mRaw, k: Number(kRaw), m: Number(mRaw) };
-}
-
-async function applyEngineOverride() {
-  const { side, model, name, kRaw, mRaw, k, m } = overrideInputs();
-  if (!model || !name) {
-    showToast('Override needs a model and name.', true);
-    return;
-  }
-  if (kRaw === '' || mRaw === '' || !Number.isFinite(k) || !Number.isFinite(m)) {
-    showToast('Override k and m must be finite numbers.', true);
-    return;
-  }
-  const data = await sendCommand('set_override', { side, model, name, k, m });
-  if (!data) return;
-  showToast(`override ${side} ${model}.${name} applied`);
-  void refreshActiveOverrides();
-}
-
-async function clearEngineOverride() {
-  const { side, model, name } = overrideInputs();
-  if (!model || !name) {
-    showToast('Override needs a model and name.', true);
-    return;
-  }
-  const data = await sendCommand('clear_override', { side, model, name });
-  if (!data) return;
-  showToast(`override ${side} ${model}.${name} cleared`);
-  void refreshActiveOverrides();
 }
 
 function snapshotPath() {
@@ -985,6 +1044,7 @@ function addSignalToActiveTab(info, signal) {
   if (!tab) return false;
   const key = `${info.run_id}:${signal.name}`;
   if (tab.series.has(key)) return false;
+  state.runs.get(info.run_id)?.cursors.delete(signal.name);
   tab.series.set(key, {
     key,
     runId: info.run_id,
@@ -1039,6 +1099,10 @@ function renderSignalLeaf(entry, signal, leaf) {
       }
     } else {
       entry.selected.delete(signal.name);
+      entry.cursors.delete(signal.name);
+      dropCachedValueRow(entry.info.run_id, signal.name);
+      removeSignalFromAllTabs(entry.info.run_id, signal.name);
+      refreshSelectionPanels();
     }
     updateSignalCount();
     void refreshValues();
@@ -1302,6 +1366,16 @@ async function closeRun(runId) {
   if (activeChanged) syncActivePlot();
   else updateEmptyOverlay();
 
+  for (const [key, rowState] of Array.from(state.valueRows.entries())) {
+    if (rowState.row && rowState.row.runId === runId) {
+      rowState.tr.remove();
+      state.valueRows.delete(key);
+    }
+  }
+  updatePlotStatus();
+  const count = $('values-count');
+  if (count) count.textContent = String(state.valueRows.size);
+
   renderOpenRuns();
   renderRunsList();
   renderSignalTree();
@@ -1330,7 +1404,9 @@ async function refreshValues() {
           log(`values ${runId} failed: ${errText(data.error)}`, 'err');
           continue;
         }
+        if (!state.runs.has(runId)) continue;
         for (const value of data?.values || []) {
+          if (!entry.selected.has(value.signal)) continue;
           rows.push({
             runId,
             runLabel: entry.info.label || runId,
@@ -1368,6 +1444,13 @@ function createValueRow(row) {
   const valueCell = el('td', 'value-cell');
   const timeCell = el('td', 'value-time');
   const overrideCell = el('td', 'override-cell');
+  const actionCell = el('td', 'value-actions');
+  const removeBtn = el('button', 'btn ghost small', '×');
+  removeBtn.type = 'button';
+  removeBtn.title = `Remove ${row.label || row.signal} from values and plots`;
+  removeBtn.setAttribute('aria-label', removeBtn.title);
+  removeBtn.addEventListener('click', () => removeValueSignal(row.runId, row.signal));
+  actionCell.appendChild(removeBtn);
 
   let kInput = null;
   let mInput = null;
@@ -1435,6 +1518,7 @@ function createValueRow(row) {
       const data = await sendCommand('set_override', { side, model, name, k, m });
       if (!data) return;
       showToast(`override ${model}.${name} applied`);
+      clearBtn.focus();
       void refreshActiveOverrides();
     };
 
@@ -1445,6 +1529,7 @@ function createValueRow(row) {
       const data = await sendCommand('clear_override', { side, model, name });
       if (!data) return;
       showToast(`override ${model}.${name} cleared`);
+      applyBtn.focus();
       void refreshActiveOverrides();
     };
 
@@ -1462,7 +1547,7 @@ function createValueRow(row) {
     overrideCell.textContent = '—';
   }
 
-  tr.append(runCell, signalCell, valueCell, overrideCell, timeCell);
+  tr.append(runCell, signalCell, valueCell, overrideCell, timeCell, actionCell);
 
   const rowState = {
     tr,
@@ -1543,12 +1628,11 @@ function hasSelection() {
 }
 
 function valuesShouldPoll() {
-  return hasSelection() && (state.follow || hasLiveRuns());
+  return hasSelection() && hasLiveRuns();
 }
 
 function shouldRunLive() {
-  if (hasLiveRuns()) return true;
-  return state.follow && plottedByRun().size > 0;
+  return hasLiveRuns();
 }
 
 function ensureLiveTimer() {
@@ -1575,7 +1659,7 @@ async function pollLive(force) {
     for (const [runId, signals] of plotted.entries()) {
       const entry = state.runs.get(runId);
       if (!entry) continue;
-      if (!force && !(entry.info.live || state.follow)) continue;
+      if (!force && !entry.info.live) continue;
       if (signals.size === 0) continue;
       try {
         await pollRun(runId, entry, Array.from(signals));
@@ -1594,18 +1678,31 @@ async function pollLive(force) {
   }
 }
 
+function runTimeEnd(entry) {
+  if (Number.isFinite(entry.info.time_end)) return entry.info.time_end;
+  if (entry.info.live && Number.isFinite(state.simTime)) return state.simTime;
+  if (Number.isFinite(state.simTime)) return state.simTime;
+  return null;
+}
+
 async function pollRun(runId, entry, signals) {
   if (!entry.cursors) entry.cursors = new Map();
   const cursors = signals.map((signal) => entry.cursors.get(signal));
   const params = { signals, max_points: 2000 };
-  // Only use a lower bound when every requested signal already has one; a newly
-  // plotted signal must get its full history once.
-  if (
-    cursors.length > 0 &&
-    cursors.every((value) => typeof value === 'number' && Number.isFinite(value))
-  ) {
-    params.after = Math.min(...cursors);
+  const rolling = state.follow && state.windowSec > 0;
+  let after = null;
+  if (rolling) {
+    const end = runTimeEnd(entry);
+    if (Number.isFinite(end)) {
+      const start = end - state.windowSec;
+      if (start > 0) after = start;
+    }
   }
+  if (cursors.every((c) => Number.isFinite(c))) {
+    const minCursor = Math.min(...cursors);
+    after = after === null ? minCursor : Math.max(after, minCursor);
+  }
+  if (after !== null && Number.isFinite(after)) params.after = after;
 
   const data = await getJSON(query(`/api/runs/${encodeURIComponent(runId)}/series`, params));
   if (data && data.ok === false) throw new Error(errText(data.error));
@@ -1966,10 +2063,6 @@ function wireUi() {
     }
   });
 
-  $('btn-apply-override')?.addEventListener('click', () => void applyEngineOverride());
-  $('btn-clear-override')?.addEventListener('click', () => void clearEngineOverride());
-  $('btn-refresh-overrides')?.addEventListener('click', () => void refreshActiveOverrides());
-
   $('btn-refresh-runs')?.addEventListener('click', () => void refreshRuns());
   $('btn-open-path')?.addEventListener('click', () => void openRunPath($('path-input')?.value));
   $('path-input')?.addEventListener('keydown', (evt) => {
@@ -1993,9 +2086,21 @@ function wireUi() {
   $('btn-plot-selected')?.addEventListener('click', plotSelected);
 
   $('btn-fit')?.addEventListener('click', () => {
+    if (state.follow) setFollow(false);
     if (plot) plot.fit();
   });
   $('btn-follow')?.addEventListener('click', () => setFollow(!state.follow));
+  $('plot-window')?.addEventListener('input', (evt) => {
+    const raw = Number(evt.target.value);
+    const previous = state.windowSec;
+    state.windowSec = Number.isFinite(raw) && raw > 0 ? raw : 0;
+    if (plot) plot.setWindow(state.windowSec);
+    if (previous > 0 && state.windowSec === 0) {
+      for (const entry of state.runs.values()) entry.cursors.clear();
+      void pollLive(true);
+    }
+    updatePlotStatus();
+  });
   $('btn-normalize')?.addEventListener('click', () => setNormalize(!state.normalize));
   $('btn-clear-plot')?.addEventListener('click', clearPlot);
   $('btn-clear-log')?.addEventListener('click', () => {
@@ -2037,6 +2142,8 @@ async function boot() {
   createTab('Plot 1');
   observePlot();
   await loadBootstrap();
+  if (state.backendConnected) void refreshActiveOverrides();
+  else renderActiveOverrides([]);
   startEvents();
   startTimers();
   void refreshRuns();

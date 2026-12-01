@@ -78,17 +78,18 @@
           <div id="plot-tabs" class="tabs" role="tablist" aria-label="Plot tabs"></div>
           <div class="plot-actions">
             <span id="plot-status" class="plot-status">idle</span>
+            <label class="plot-window" title="Follow window seconds; 0 shows all data"><span class="muted small">Window</span><input id="plot-window" type="number" min="0" step="any" value="0" aria-label="Follow window seconds; 0 shows all data"><span class="muted small">s</span></label>
             <button id="btn-fit" class="btn ghost small" type="button">Fit</button>
-            <button id="btn-follow" class="btn ghost small" type="button" aria-pressed="false">Follow</button>
+            <button id="btn-follow" class="btn ghost small" type="button" aria-pressed="true">Follow</button>
             <button id="btn-normalize" class="btn ghost small" type="button" aria-pressed="false">Normalize</button>
             <button id="btn-clear-plot" class="btn ghost small" type="button">Clear</button>
           </div>
         </div>
+        <div id="plot-legend" class="legend" aria-label="Plot legend"></div>
         <div class="plot-stage">
           <canvas id="plot-canvas" class="plot-canvas" aria-label="Plot canvas"></canvas>
           <div id="plot-empty" class="empty">No signals selected</div>
           <div id="plot-tooltip" class="tooltip hidden" role="status"></div>
-          <div id="plot-legend" class="legend" aria-label="Plot legend"></div>
         </div>
       </section>
 
@@ -104,23 +105,10 @@
         </div>
 
         <section id="values" class="dock-panel values-panel" aria-label="Latest values">
-          <div class="override-form">
-            <select id="override-side" aria-label="Override side">
-              <option value="output" selected>output</option>
-              <option value="input">input</option>
-            </select>
-            <input id="override-model" type="text" placeholder="model" spellcheck="false" autocomplete="off" aria-label="Override model">
-            <input id="override-name" type="text" placeholder="name" spellcheck="false" autocomplete="off" aria-label="Override name">
-            <input id="override-k" type="number" value="0" step="any" aria-label="Override k">
-            <input id="override-m" type="number" value="0" step="any" aria-label="Override m">
-            <button id="btn-apply-override" class="btn primary small" type="button">Apply</button>
-            <button id="btn-clear-override" class="btn ghost small" type="button">Clear</button>
-            <button id="btn-refresh-overrides" class="btn ghost small" type="button">Refresh</button>
-          </div>
-          <div id="active-overrides" class="override-list" aria-label="Active overrides"></div>
+          <div id="active-overrides" class="override-list hidden" aria-label="Active overrides"></div>
           <div class="table-wrap">
             <table class="table">
-              <thead><tr><th>Run</th><th>Signal</th><th>Value</th><th>Override</th><th>Time</th></tr></thead>
+              <thead><tr><th>Run</th><th>Signal</th><th>Value</th><th>Override</th><th>Time</th><th>Actions</th></tr></thead>
               <tbody id="values-body"></tbody>
             </table>
           </div>

@@ -118,13 +118,18 @@ authentication.
 | Control | Start, pause, resume, stop, reset, set speed, save/restore a snapshot, and live state/time read-out |
 | Runs | Discover result files under the roots, open a path, keep several runs open, close them |
 | Signals | Lazy run → model → storage → signal tree, full-path search, selected-only, expand/collapse; checking a signal adds it to the active plot; string signals are value-only |
-| Plots | Canvas time-series with several signals per plot, several plot tabs, fit/zoom/pan, normalize, follow-live |
+| Plots | Canvas time-series with several signals per plot, several plot tabs, fit/zoom/pan, normalize; Follow fits all history by default, and a positive numeric Window (s) rolls that many seconds |
 | Compare | The same signal from two runs is two distinct series; legend labels include the run |
-| Values | Latest value and timestamp per selected signal, larger read-out, and inline `k`/`m` Apply/Clear for an engine override |
-| Overrides | Engine-side per-row Apply/Clear plus a custom-target form for `set_override`/`clear_override`/`list_overrides`; no local plot transform |
+| Values | Latest value and timestamp per selected signal, larger read-out, inline `k`/`m` Apply/Clear for an engine override, and a `×` remove action |
+| Overrides | Engine-side per-row output Apply/Clear; the Active overrides list reflects `list_overrides`; no manual target form or local plot transform |
 | Console | On-demand dock tab for daemon events, command responses, and fetch errors; unread dot while hidden |
 
-Live plotting polls the active run every second and appends only new samples.
+Live plotting polls the active run every second and appends only new samples;
+adding a plotted signal loads all history from its first sample. Follow is
+enabled by default and fits all history; a positive Window (s) rolls the view
+over that many seconds of the newest data and fetches only that window.
+Returning Window to 0 backfills full history. Panning, zooming, or using Fit
+cancels follow until you press Follow.
 On every state poll, the GUI consumes the daemon's optional `session_id` and
 absolute `artifacts`, opens the active CSV/SQLite artifact immediately, and
 tails it while the run is `running` or `paused`. It does not wait for `done`,
@@ -137,7 +142,8 @@ fallback.
 ## Layout
 
 The control strip sits under the top bar, the signal tree fills the left column,
-and the runs ribbon is on the right. The centre stacks the plot over a dock with
+and the runs ribbon is on the right. The plot legend/toggle strip sits above the
+canvas, so it never covers the axes; the centre stacks the plot over a dock with
 `Values` and `Console` tabs. `Values` is the default tab, so the table gets the
 dock's full width and height; `Console` is opened on demand and shows an unread
 dot for new events. Per-tick `time` events are not written to the console.
@@ -151,7 +157,12 @@ models and storages collapse, a deep group renders at most 200 leaves and offers
 "Show more", and the search box filters across the full path, name, label,
 group, and kind while auto-expanding matches. **Selected only** narrows the tree
 to the current selection. Checking a signal adds it to the active plot
-immediately and to the values table; remove it from a plot with the legend ×.
+immediately and to the values table. Unchecking it in the tree removes it from
+every plot tab and the Values panel. The legend × removes it from the active tab
+only and leaves it selected while another tab still plots it; the Values row ×
+removes it everywhere. Clear selection clears every plot and the whole
+selection. The plot status shows the active tab's series count and
+follow/window state after each change.
 
 Every numeric Values row has inline `k` and `m` inputs plus Apply and Clear.
 Apply sends `set_override` for the row's output target: `model` is the first
@@ -159,16 +170,15 @@ path segment and `name` is the rest (`AdaptionUnit.CPUtime` →
 `output`, `AdaptionUnit`, `CPUtime`). Clear sends `clear_override` for the same
 target. The engine applies `y = k x + m` at the next macro-step boundary, so
 past samples and already-plotted history are unchanged; only new simulated
-values reflect the override. This requires a running or paused run.
+values reflect the override. This requires a running or paused run. After a
+successful Apply or Clear, keyboard focus moves to the opposite button.
 
-The Values panel also has an **Engine override** form for input-side or custom
-targets. Fill in the side (`output` or `input`), model, name, `k`, and `m`, then
-Apply; Clear targets the same triple. Refresh sends `list_overrides` and shows
-the daemon's active timeline entries (`side model.name: y = kx + m`). Targets
-must be real initialized scalar variables; `unknown_variable`,
-`unsupported_type`, `bad_state`, and `bad_value` surface as toasts. The form
-requires the exact `(side, model, name)` target because the daemon has no
-target-discovery command.
+When overrides are active, **Active overrides** above the table mirrors the
+daemon's `list_overrides` timeline (`side model.name: y = kx + m`) and refreshes
+after each row Apply or Clear. Input-side and custom targets are not exposed in the GUI; use the daemon
+or API when those are needed. Row overrides still require an initialized scalar
+target, and `unknown_variable`, `unsupported_type`, `bad_state`, and `bad_value`
+surface as toasts.
 
 The control card's state row saves and restores whole-simulation checkpoints:
 Save sends `snapshot(path)` and Restore sends `restore(path, start=true)`.
@@ -257,9 +267,9 @@ package (or its dependencies) to run them.
   speed box starts at `0`. Entering `0` keeps that behavior.
 - One active simulation per daemon.
 - Engine overrides need an explicit `(side, model, name)` target; per-row Apply
-  derives an output target from the signal path, and the form covers input or
-  custom targets. The GUI has no target-discovery call, and `list_overrides`
-  shows only the active daemon timeline.
+  derives an output target from the signal path. The GUI has no target-discovery
+  call or manual target form, so input-side and custom targets are not exposed;
+  `list_overrides` shows only the active daemon timeline.
 - Snapshot/restore require a running or paused run and FMUs that can serialize
   state; the bundled `embrace` models do not, so a snapshot fails with an engine
   error. The configured `simulation.ssp` path must also exist exactly as

@@ -11,9 +11,28 @@ STATIC = ROOT / "src" / "public" / "ssp4sim_gui" / "ssp4sim_gui" / "static"
 INDEX = STATIC / "index.html"
 CSS = STATIC / "styles.css"
 APP = STATIC / "app.js"
+PLOTS = STATIC / "plots.js"
 API = STATIC / "api.js"
 
 ATTRIBUTION = "Visual language adapted from sequence_extensions (MIT, © 2024 jkCXf9X4)."
+
+
+def test_live_follow_defaults_on():
+    html = INDEX.read_text(encoding="utf-8")
+    script = APP.read_text(encoding="utf-8")
+    assert "follow: true," in script
+    assert 'id="btn-follow"' in html
+    assert 'aria-pressed="true"' in html
+
+
+def test_plot_window_and_value_remove_contract():
+    script = APP.read_text(encoding="utf-8")
+    plots = PLOTS.read_text(encoding="utf-8")
+    assert "windowSec: 0," in script
+    assert "setWindow(" in plots
+    assert "removeValueSignal(" in script
+    assert "clearBtn.focus();" in script
+    assert "applyBtn.focus();" in script
 
 
 def test_speed_starts_as_unlimited():
@@ -45,14 +64,6 @@ EXPECTED_IDS = {
     "state-path",
     "btn-save-state",
     "btn-restore-state",
-    "override-side",
-    "override-model",
-    "override-name",
-    "override-k",
-    "override-m",
-    "btn-apply-override",
-    "btn-clear-override",
-    "btn-refresh-overrides",
     "active-overrides",
     "runs-ribbon",
     "runs-card",
@@ -73,6 +84,7 @@ EXPECTED_IDS = {
     "plot-tabs",
     "btn-fit",
     "btn-follow",
+    "plot-window",
     "btn-normalize",
     "btn-clear-plot",
     "plot-status",
@@ -108,9 +120,6 @@ EXPECTED_BUTTONS = {
     "btn-reset",
     "btn-save-state",
     "btn-restore-state",
-    "btn-apply-override",
-    "btn-clear-override",
-    "btn-refresh-overrides",
     "btn-refresh-runs",
     "btn-open-path",
     "btn-expand-all",
@@ -210,14 +219,14 @@ def test_toggle_buttons_start_unpressed() -> None:
     buttons = {
         attrs.get("id"): attrs for tag, attrs in parser.tags if tag == "button"
     }
-    for button_id in ("btn-follow", "btn-normalize"):
-        assert buttons[button_id].get("aria-pressed") == "false"
+    assert buttons["btn-follow"].get("aria-pressed") == "true"
+    assert buttons["btn-normalize"].get("aria-pressed") == "false"
 
 
 def test_values_table_contract() -> None:
     text = _index_text()
     assert (
-        "<thead><tr><th>Run</th><th>Signal</th><th>Value</th><th>Override</th><th>Time</th></tr></thead>"
+        "<thead><tr><th>Run</th><th>Signal</th><th>Value</th><th>Override</th><th>Time</th><th>Actions</th></tr></thead>"
         in text
     )
     parser = _parse_index()
@@ -303,14 +312,6 @@ def test_engine_override_and_snapshot_contract() -> None:
         "state-path",
         "btn-save-state",
         "btn-restore-state",
-        "override-side",
-        "override-model",
-        "override-name",
-        "override-k",
-        "override-m",
-        "btn-apply-override",
-        "btn-clear-override",
-        "btn-refresh-overrides",
         "active-overrides",
     ):
         assert element_id in script, f"app.js must reference #{element_id}"
@@ -326,3 +327,72 @@ def test_engine_override_and_snapshot_contract() -> None:
     assert "sendCommand('set_override'" in row_fn, "row Apply must call set_override"
     assert "sendCommand('clear_override'" in row_fn, "row Clear must call clear_override"
     assert "OVERRIDE_STORAGE_KEY" not in script, "viewer override storage must be gone"
+
+
+def test_history_load_and_selection_sync_contract() -> None:
+    script = APP.read_text(encoding="utf-8")
+
+    add_fn = script[
+        script.index("function addSignalToActiveTab(") : script.index(
+            "function addSelectedToActiveTab("
+        )
+    ]
+    assert "state.runs.get(info.run_id)?.cursors.delete(signal.name);" in add_fn, (
+        "adding a series must drop its stale cursor so history reloads"
+    )
+
+    poll_fn = script[
+        script.index("function runTimeEnd(") : script.index("function normalizeEvent(")
+    ]
+    assert "function runTimeEnd(entry)" in poll_fn
+    assert "const rolling = state.follow && state.windowSec > 0;" in poll_fn
+    assert "const end = runTimeEnd(entry);" in poll_fn
+    assert "Math.max(after, minCursor)" in poll_fn, (
+        "rolling fetch must not re-read data older than the cursor"
+    )
+
+    leaf_fn = script[
+        script.index("function renderSignalLeaf(") : script.index(
+            "function renderSignalTree("
+        )
+    ]
+    assert "removeSignalFromAllTabs(entry.info.run_id, signal.name);" in leaf_fn, (
+        "tree uncheck must remove the signal from every plot tab"
+    )
+
+    clear_fn = script[
+        script.index("function clearSelection(") : script.index(
+            "function hasPlottedSignal("
+        )
+    ]
+    assert "for (const tab of state.tabs) tab.series.clear();" in clear_fn
+    assert "entry.cursors.clear();" in clear_fn
+    assert "renderValues([]);" in clear_fn
+
+    legend_fn = script[
+        script.index("function handleLegendRemove(") : script.index("function setFollow(")
+    ]
+    assert "unselectIfUnplotted(series.runId, series.signal);" in legend_fn, (
+        "legend remove must unselect only when no other tab plots the signal"
+    )
+
+    window_fn = script[
+        script.index("$('plot-window')?.addEventListener('input'") : script.index(
+            "$('btn-normalize')?.addEventListener("
+        )
+    ]
+    assert "previous > 0 && state.windowSec === 0" in window_fn
+    assert "entry.cursors.clear();" in window_fn, (
+        "returning Window to 0 must backfill full history"
+    )
+    assert "void pollLive(true);" in window_fn
+
+
+def test_plot_legend_sits_above_the_canvas() -> None:
+    html = _index_text()
+    assert html.index('id="plot-legend"') < html.index('class="plot-stage"'), (
+        "the legend must be a flow row above the canvas, not an overlay"
+    )
+    css = CSS.read_text(encoding="utf-8")
+    legend = css[css.index(".legend {") : css.index(".legend:empty")]
+    assert "position: absolute" not in legend, "legend must not overlay the plot"

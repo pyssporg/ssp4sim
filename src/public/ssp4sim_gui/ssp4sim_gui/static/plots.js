@@ -114,6 +114,7 @@ export class TimePlot {
     this.series = [];
     this.byKey = new Map();
     this.follow = false;
+    this.windowSec = 0;
     this.normalize = false;
     this.view = null;
     this.hover = null;
@@ -230,6 +231,12 @@ export class TimePlot {
     this.render();
   }
 
+  setWindow(seconds) {
+    const value = Number(seconds);
+    this.windowSec = Number.isFinite(value) && value > 0 ? value : 0;
+    this.render();
+  }
+
   _userCancelFollow() {
     if (!this.follow) return;
     this.follow = false;
@@ -313,15 +320,17 @@ export class TimePlot {
     if (!this.view || !(this.view.max > this.view.min)) {
       this.view = { min: bounds.min, max: bounds.max };
     }
-    let span = this.view.max - this.view.min;
-    if (!(span > 0)) span = bounds.span;
-
     let viewMin = this.view.min;
     let viewMax = this.view.max;
     if (this.follow) {
-      const margin = span * 0.05;
-      viewMax = bounds.max + margin;
-      viewMin = viewMax - span;
+      if (this.windowSec > 0 && this.windowSec < bounds.span) {
+        const margin = this.windowSec * 0.02;
+        viewMax = bounds.max + margin;
+        viewMin = viewMax - this.windowSec;
+      } else {
+        viewMin = bounds.min;
+        viewMax = bounds.max;
+      }
     }
     this.view = this._clampView(viewMin, viewMax, bounds);
 
