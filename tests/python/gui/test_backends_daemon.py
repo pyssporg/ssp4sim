@@ -9,8 +9,16 @@ import time
 
 import pytest
 
-from ssp4sim_gui.backends.base import BackendError
+from ssp4sim_gui.backends.base import BackendError, Event, publish
 from ssp4sim_gui.backends.daemon import DaemonBackend
+
+
+def test_publish_does_not_drop_snapshot_or_lifecycle():
+    for kind in ("snapshot", "lifecycle"):
+        subscription = queue.Queue(maxsize=1)
+        publish({0: subscription}, Event("time", {}), max_pending=1)
+        publish({0: subscription}, Event(kind, {}), max_pending=1)
+        assert subscription.get_nowait().kind == kind
 
 
 def _make_socket_dir():

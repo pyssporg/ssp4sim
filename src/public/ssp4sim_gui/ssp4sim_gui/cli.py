@@ -52,6 +52,7 @@ def _read_simulation(config: Path) -> Dict[str, Any]:
         "working_dir",
         "speed",
         "recording",
+        "snapshot",
     )
     return {key: simulation[key] for key in keys if key in simulation}
 

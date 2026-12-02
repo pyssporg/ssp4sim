@@ -81,9 +81,11 @@ def publish(
 
     ``time`` events are advisory; if a browser stops reading we must not grow
     memory without bound. ``state``/``done``/``error`` are never dropped.
+    ``snapshot``/``lifecycle`` are also kept: the control card waits for them
+    to clear a pending save or reset/restore guard.
     """
 
-    critical = ("state", "done", "error")
+    critical = ("state", "done", "error", "snapshot", "lifecycle")
     for sub in list(subscriptions.values()):
         if sub.qsize() >= max_pending:
             try:

@@ -941,10 +941,17 @@ def test_snapshot_and_restore(tmp_path: Path) -> None:
             while done["result"] != "stopped":
                 done = instance.wait_event("done")
 
+            # Reset must finish before restore; a restore issued while the
+            # reset lifecycle owns the daemon is rejected as server_busy.
+            response = instance.response({"v": 1, "id": 103, "cmd": "reset"})
+            assert response["ok"] and response["accepted"], response
+            reset = instance.wait_lifecycle("reset")
+            assert reset["state"] == "initialized", reset
+
             response = instance.response(
                 {
                     "v": 1,
-                    "id": 103,
+                    "id": 104,
                     "cmd": "restore",
                     "path": str(snapshot_path),
                     "start": True,
@@ -959,7 +966,7 @@ def test_snapshot_and_restore(tmp_path: Path) -> None:
             while resumed["state"] != "running":
                 resumed = instance.wait_event("state")
 
-            assert instance.response({"v": 1, "id": 104, "cmd": "shutdown"})["ok"]
+            assert instance.response({"v": 1, "id": 105, "cmd": "shutdown"})["ok"]
             assert instance.process.wait(timeout=20) == 0
         finally:
             instance.shutdown()

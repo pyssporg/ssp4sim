@@ -67,6 +67,28 @@ def _error(status: int, code: str, message: str) -> JSONResponse:
     )
 
 
+def _default_snapshot_dir(simulation: Dict[str, Any]) -> str:
+    """Directory the control card pre-fills a checkpoint path with.
+
+    Prefer the daemon's configured snapshot root, then the simulation working
+    directory, then the process cwd. Relative configured paths resolve against
+    the process cwd, matching how the engine and a ``--run`` daemon resolve
+    them.
+    """
+
+    base = Path.cwd()
+    snapshot = simulation.get("snapshot")
+    directory = snapshot.get("directory") if isinstance(snapshot, dict) else None
+    if isinstance(directory, str) and directory.strip():
+        candidate = directory
+    else:
+        candidate = simulation.get("working_dir")
+    if isinstance(candidate, str) and candidate.strip():
+        path = Path(candidate)
+        return str((path if path.is_absolute() else base / path).resolve())
+    return str(base)
+
+
 def _sse(kind: str, payload: Dict[str, Any]) -> str:
     import json
 
@@ -131,6 +153,7 @@ def create_app(
             "results_roots": store.roots(),
             "config_path": app.state.config_path,
             "simulation": app.state.simulation,
+            "snapshot_default_dir": _default_snapshot_dir(app.state.simulation),
         }
 
     @app.get("/api/state")

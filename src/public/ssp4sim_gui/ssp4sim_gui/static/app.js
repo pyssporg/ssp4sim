@@ -25,6 +25,11 @@ const state = {
   snapshotHandled: new Set(),
   snapshotClosed: new Set(),
   snapshotErrors: new Set(),
+  snapshotPending: false,
+  snapshotDefaultDir: '',
+  lifecycleBusy: false,
+  lifecycleIdlePromise: null,
+  eventWaiters: null,
   retiredSessions: new Set(),
   pathSessions: new Map(),
   finishedRunIds: new Set(),
@@ -512,6 +517,11 @@ function applyTime(data) {
 function updateControlUi() {
   const s = state.simState;
   const offline = state.offline;
+  const lifecycleBusy = state.lifecycleBusy;
+  // A queued snapshot must finish before Stop/Reset/another snapshot can
+  // retire or reconfigure the run that is being serialized.
+  const snapshotBusy = state.snapshotPending;
+  const communicationBlocked = offline || lifecycleBusy;
   const enable = {
     start: new Set(['created', 'initialized']),
     pause: new Set(['running']),
@@ -526,10 +536,20 @@ function updateControlUi() {
     stop: $('btn-stop'),
     reset: $('btn-reset'),
   })) {
-    if (button) button.disabled = offline || !enable[cmd].has(s);
+    if (!button) continue;
+    const guarded = snapshotBusy && (cmd === 'stop' || cmd === 'reset');
+    button.disabled = communicationBlocked || guarded || !enable[cmd].has(s);
   }
   const speedButton = $('btn-set-speed');
-  if (speedButton) speedButton.disabled = offline;
+  if (speedButton) speedButton.disabled = communicationBlocked;
+
+  const saveButton = $('btn-save-state');
+  if (saveButton) {
+    saveButton.disabled =
+      communicationBlocked || snapshotBusy || (s !== 'running' && s !== 'paused');
+  }
+  const restoreButton = $('btn-restore-state');
+  if (restoreButton) restoreButton.disabled = communicationBlocked || snapshotBusy;
 
   const badge = $('state-badge');
   if (badge) {
@@ -976,15 +996,66 @@ function snapshotPath() {
   return ($('state-path')?.value || '').trim();
 }
 
+function snapshotFileName() {
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, '0');
+  return `ssp4sim-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.snap`;
+}
+
+function defaultSnapshotPath() {
+  const file = snapshotFileName();
+  const dir = state.snapshotDefaultDir;
+  if (!dir) return file;
+  return `${dir.replace(/\/+$/, '')}/${file}`;
+}
+
+function fillDefaultSnapshotPath() {
+  const input = $('state-path');
+  if (!input || input.value.trim()) return;
+  input.value = defaultSnapshotPath();
+}
+
 async function saveSnapshot() {
-  const path = snapshotPath();
+  let path = snapshotPath();
+  if (!path) {
+    fillDefaultSnapshotPath();
+    path = snapshotPath();
+  }
   if (!path) {
     showToast('Snapshot path is required.', true);
     return;
   }
-  const data = await sendCommand('snapshot', { path });
-  if (!data) return;
-  showToast('snapshot requested');
+  if (state.snapshotPending) {
+    showToast('A snapshot is already in progress.', true);
+    return;
+  }
+  if (state.simState !== 'running' && state.simState !== 'paused') {
+    showToast('Start or pause the run before saving state.', true);
+    return;
+  }
+  state.snapshotPending = true;
+  updateControlUi();
+  const waiter = waitForEvent(
+    'snapshot',
+    (data) => data && data.path === path,
+    120000,
+  );
+  try {
+    const data = await sendCommand('snapshot', { path });
+    if (!data) {
+      waiter.cancel();
+      return;
+    }
+    // The event handler reports success or failure; waiting here keeps Stop,
+    // Reset, and Restore disabled until the checkpoint is actually on disk.
+    await waiter;
+  } catch (err) {
+    waiter.cancel();
+    showToast(`snapshot: ${errText(err)}`, true);
+  } finally {
+    state.snapshotPending = false;
+    updateControlUi();
+  }
 }
 
 async function restoreSnapshot() {
@@ -993,10 +1064,66 @@ async function restoreSnapshot() {
     showToast('Restore path is required.', true);
     return;
   }
+  if (state.snapshotPending) {
+    showToast('A snapshot is still being written.', true);
+    return;
+  }
   if (!window.confirm(`Restore ${path}? This replaces the current run.`)) return;
-  const data = await sendCommand('restore', { path });
-  if (!data) return;
-  showToast('restore requested');
+  // A reset/restore lifecycle owns the daemon until its event arrives. Wait it
+  // out instead of racing the daemon into a server_busy rejection.
+  await lifecycleIdle();
+  state.lifecycleBusy = true;
+  updateControlUi();
+  const waiter = waitForEvent(
+    'lifecycle',
+    (data) => data && data.operation === 'restore',
+    120000,
+  );
+  try {
+    const data = await sendCommand('restore', { path });
+    if (!data) {
+      waiter.cancel();
+      return;
+    }
+    await waiter;
+  } catch (err) {
+    waiter.cancel();
+    showToast(`restore: ${errText(err)}`, true);
+  } finally {
+    state.lifecycleBusy = false;
+    state.lifecycleIdlePromise = null;
+    updateControlUi();
+  }
+}
+
+async function resetSimulation() {
+  if (state.snapshotPending) {
+    showToast('A snapshot is still being written.', true);
+    return;
+  }
+  await lifecycleIdle();
+  state.lifecycleBusy = true;
+  updateControlUi();
+  const waiter = waitForEvent(
+    'lifecycle',
+    (data) => data && data.operation === 'reset',
+    120000,
+  );
+  try {
+    const data = await sendCommand('reset');
+    if (!data) {
+      waiter.cancel();
+      return;
+    }
+    await waiter;
+  } catch (err) {
+    waiter.cancel();
+    showToast(`reset: ${errText(err)}`, true);
+  } finally {
+    state.lifecycleBusy = false;
+    state.lifecycleIdlePromise = null;
+    updateControlUi();
+  }
 }
 
 function signalPath(signal) {
@@ -1876,6 +2003,54 @@ function summarizeEvent(kind, data) {
   return '';
 }
 
+function waitForEvent(kind, predicate, timeoutMs) {
+  if (!state.eventWaiters) state.eventWaiters = new Set();
+  let waiter = null;
+  const promise = new Promise((resolve, reject) => {
+    waiter = { kind, predicate, resolve, reject, timer: null };
+    waiter.timer = setTimeout(() => {
+      if (!state.eventWaiters.delete(waiter)) return;
+      reject(new Error(`timed out waiting for the ${kind} event`));
+    }, timeoutMs);
+    state.eventWaiters.add(waiter);
+  });
+  promise.cancel = () => {
+    if (!waiter || !state.eventWaiters.delete(waiter)) return;
+    clearTimeout(waiter.timer);
+    waiter.resolve(null);
+  };
+  return promise;
+}
+
+function resolveEventWaiters(kind, data) {
+  if (!state.eventWaiters) return;
+  for (const waiter of Array.from(state.eventWaiters)) {
+    if (waiter.kind !== kind) continue;
+    let match = false;
+    try {
+      match = waiter.predicate(data) === true;
+    } catch {
+      match = false;
+    }
+    if (!match) continue;
+    clearTimeout(waiter.timer);
+    state.eventWaiters.delete(waiter);
+    waiter.resolve(data);
+  }
+}
+
+function lifecycleIdle() {
+  if (!state.lifecycleBusy) return Promise.resolve();
+  if (!state.lifecycleIdlePromise) {
+    state.lifecycleIdlePromise = waitForEvent('lifecycle', () => true, 120000)
+      .catch(() => null)
+      .finally(() => {
+        state.lifecycleIdlePromise = null;
+      });
+  }
+  return state.lifecycleIdlePromise;
+}
+
 function onEvent(evt, extra) {
   let kind;
   let data;
@@ -1897,6 +2072,7 @@ function onEvent(evt, extra) {
   }
 
   if (kind !== 'time') log(`event ${kind}${summarizeEvent(kind, data)}`, '');
+  resolveEventWaiters(kind, data);
   if (kind === 'backend') applyBackendStatus(data);
   else if (kind === 'state') applyState(data);
   else if (kind === 'time') applyTime(data);
@@ -2042,6 +2218,12 @@ function applyConfig(config, health) {
   }
   updateSpeedUi();
 
+  state.snapshotDefaultDir =
+    config && typeof config.snapshot_default_dir === 'string'
+      ? config.snapshot_default_dir
+      : '';
+  fillDefaultSnapshotPath();
+
   renderBackendUi();
   updateControlUi();
 
@@ -2143,7 +2325,7 @@ function wireUi() {
   $('btn-pause')?.addEventListener('click', () => void sendCommand('pause'));
   $('btn-resume')?.addEventListener('click', () => void sendCommand('resume'));
   $('btn-stop')?.addEventListener('click', () => void sendCommand('stop'));
-  $('btn-reset')?.addEventListener('click', () => void sendCommand('reset'));
+  $('btn-reset')?.addEventListener('click', () => void resetSimulation());
   $('btn-set-speed')?.addEventListener('click', () => void setSpeedFromInput());
   $('speed-input')?.addEventListener('input', (evt) => {
     state.speedDraft = String(evt.target.value ?? '');

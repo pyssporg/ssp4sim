@@ -595,3 +595,59 @@ def test_signal_role_badge_and_metadata_only_contract() -> None:
     assert ".tree-role.output" in css
     assert ".tree-role.parameter" in css
     assert ".tree-signal.metadata-only" in css
+
+
+def test_save_restore_waits_for_completion_and_gates_controls() -> None:
+    script = APP.read_text(encoding="utf-8")
+
+    # Buttons are disabled while a checkpoint or lifecycle operation is pending.
+    assert "state.snapshotPending" in script
+    assert "state.lifecycleBusy" in script
+    assert "snapshotBusy" in script
+    assert "communicationBlocked" in script
+
+    save_fn = script[
+        script.index("async function saveSnapshot(") : script.index(
+            "async function restoreSnapshot("
+        )
+    ]
+    # Save must wait for its snapshot event instead of reporting "requested".
+    assert "waitForEvent(" in save_fn
+    assert "await waiter" in save_fn
+    assert "snapshot requested" not in save_fn
+
+    restore_fn = script[
+        script.index("async function restoreSnapshot(") : script.index(
+            "async function resetSimulation("
+        )
+    ]
+    # Restore waits out a reset lifecycle before sending, and then waits for
+    # its own lifecycle event.
+    assert "await lifecycleIdle()" in restore_fn
+    assert "waitForEvent(" in restore_fn
+    assert "restore requested" not in restore_fn
+
+    # Reset goes through the same lifecycle-aware wrapper, not sendCommand.
+    assert "$('btn-reset')?.addEventListener('click', () => void resetSimulation())" in script
+    reset_fn = script[
+        script.index("async function resetSimulation(") : script.index(
+            "function signalPath("
+        )
+    ]
+    assert "await lifecycleIdle()" in reset_fn
+    assert "waitForEvent(" in reset_fn
+
+
+def test_snapshot_default_path_contract() -> None:
+    script = APP.read_text(encoding="utf-8")
+    assert "snapshotDefaultDir" in script
+    assert "defaultSnapshotPath" in script
+    assert "fillDefaultSnapshotPath" in script
+    assert "config.snapshot_default_dir" in script
+    # A blank field is filled before Save errors out.
+    save_fn = script[
+        script.index("async function saveSnapshot(") : script.index(
+            "async function restoreSnapshot("
+        )
+    ]
+    assert "fillDefaultSnapshotPath()" in save_fn
