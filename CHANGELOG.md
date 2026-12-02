@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-02
+
 ### Added
 
 - GUI signal tree role badges for SQLite runs: rows show `input`, `output`, or
@@ -170,6 +172,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   value rather than process-global and several simulators in one process can run
   independent configurations. `Simulator(path)` is unchanged. Logging sinks
   remain configured process-wide.
+- Dependency-ordered initialization now treats a cyclic component as converged
+  when every real output changes by at most `simulation.initialization.tolerance`
+  (default `1e-6`, scaled by the larger magnitude) and every non-real output is
+  byte-identical, instead of requiring all outputs to stop changing byte for
+  byte.
+
+### Fixed
+
+- Executor assembly now runs on a private copy of the simulation graph, so
+  loop-aware and custom executors no longer mutate the graph before
+  dependency-ordered initialization; this fixes the la2 null dereference during
+  `enter_init` on cyclic models.
+- CSV recording with a sub-stepping executor now keeps timestamps monotonic by
+  dropping events at or before the last recorded time when a recording interval
+  is configured.
 
 ## [0.3.6] - 2026-11-24
 
