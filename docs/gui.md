@@ -206,10 +206,11 @@ The control card's state row saves and restores whole-simulation checkpoints:
 Save sends `snapshot(path)` and Restore sends `restore(path, start=true)`.
 The path field is pre-filled with a timestamped checkpoint under
 `/api/config`'s `snapshot_default_dir`, which is the configured
-`simulation.snapshot.directory`, then `simulation.working_dir`, then the GUI's
-cwd; a blank field falls back to the same default when Save is pressed. Save
-waits for the correlated `snapshot` event, and Stop/Reset stay disabled until
-it arrives, so a checkpoint cannot be silently cancelled by retiring the run.
+`simulation.snapshot.directory` when set, otherwise the system temporary
+directory; a blank field falls back to the same default when Save is pressed.
+Save waits for the correlated `snapshot` event, and Stop/Reset stay disabled
+until it arrives, so a checkpoint cannot be silently cancelled by retiring the
+run.
 Snapshot is accepted only while running or paused, and only for FMUs that
 support get/set and serialization of FMU state; a failed snapshot arrives as a
 `snapshot` event. Restore rebuilds the run from the checkpoint and requires the

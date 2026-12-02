@@ -1,5 +1,5 @@
 import queue
-from pathlib import Path
+import tempfile
 
 import pytest
 
@@ -78,7 +78,7 @@ def test_health_and_config(client):
     config = client.get("/api/config").json()
     assert config["offline"] is False
     assert config["simulation"] == {}
-    assert config["snapshot_default_dir"] == str(Path.cwd())
+    assert config["snapshot_default_dir"] == tempfile.gettempdir()
 
 
 def test_config_defaults_snapshot_dir_to_configured_root(tmp_path, monkeypatch):
@@ -100,7 +100,7 @@ def test_config_defaults_snapshot_dir_to_configured_root(tmp_path, monkeypatch):
     assert config["snapshot_default_dir"] == str(tmp_path / "checkpoints")
 
 
-def test_config_defaults_snapshot_dir_to_working_dir(tmp_path, monkeypatch):
+def test_config_defaults_snapshot_dir_to_temp_dir(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     backend = StubBackend()
     app = create_app(
@@ -111,7 +111,7 @@ def test_config_defaults_snapshot_dir_to_working_dir(tmp_path, monkeypatch):
     with TestClient(app) as test_client:
         config = test_client.get("/api/config").json()
 
-    assert config["snapshot_default_dir"] == str(tmp_path / "wd")
+    assert config["snapshot_default_dir"] == tempfile.gettempdir()
 
 
 def test_discovery_can_omit_signal_metadata(client):

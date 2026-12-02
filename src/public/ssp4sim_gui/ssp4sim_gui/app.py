@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import queue
+import tempfile
 import time
 from dataclasses import asdict
 from pathlib import Path
@@ -70,23 +71,20 @@ def _error(status: int, code: str, message: str) -> JSONResponse:
 def _default_snapshot_dir(simulation: Dict[str, Any]) -> str:
     """Directory the control card pre-fills a checkpoint path with.
 
-    Prefer the daemon's configured snapshot root, then the simulation working
-    directory, then the process cwd. Relative configured paths resolve against
-    the process cwd, matching how the engine and a ``--run`` daemon resolve
-    them.
+    Prefer the daemon's configured snapshot root. Otherwise use the system
+    temporary directory so a Save needs no setup and does not write checkpoints
+    into the simulation working directory. Relative configured paths resolve
+    against the process cwd, matching how the engine and a ``--run`` daemon
+    resolve them.
     """
 
     base = Path.cwd()
     snapshot = simulation.get("snapshot")
     directory = snapshot.get("directory") if isinstance(snapshot, dict) else None
     if isinstance(directory, str) and directory.strip():
-        candidate = directory
-    else:
-        candidate = simulation.get("working_dir")
-    if isinstance(candidate, str) and candidate.strip():
-        path = Path(candidate)
+        path = Path(directory)
         return str((path if path.is_absolute() else base / path).resolve())
-    return str(base)
+    return tempfile.gettempdir()
 
 
 def _sse(kind: str, payload: Dict[str, Any]) -> str:

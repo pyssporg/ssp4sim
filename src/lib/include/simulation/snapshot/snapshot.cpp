@@ -305,22 +305,45 @@ namespace ssp4sim::snapshot
             return text.str();
         }
 
+        /// Mirror the archive loader: a missing extension is retried without it,
+        /// so a config may name ``model.ssp`` for an unpacked ``model`` directory.
+        std::filesystem::path resolve_ssp_source(const std::filesystem::path &ssp)
+        {
+            std::error_code error;
+            if (std::filesystem::exists(ssp, error) && !error)
+            {
+                return ssp;
+            }
+            if (ssp.has_extension())
+            {
+                std::filesystem::path candidate = ssp;
+                candidate.replace_extension();
+                error.clear();
+                if (std::filesystem::exists(candidate, error) && !error)
+                {
+                    return candidate;
+                }
+            }
+            return ssp;
+        }
+
         std::string compute_fingerprint(const std::filesystem::path &ssp)
         {
             FileHasher hasher;
+            const std::filesystem::path source = resolve_ssp_source(ssp);
 
-            if (std::filesystem::is_regular_file(ssp))
+            if (std::filesystem::is_regular_file(source))
             {
-                hasher.add_file(ssp);
+                hasher.add_file(source);
             }
-            else if (std::filesystem::is_directory(ssp))
+            else if (std::filesystem::is_directory(source))
             {
                 std::vector<std::filesystem::path> files;
-                for (const auto &entry : std::filesystem::recursive_directory_iterator(ssp))
+                for (const auto &entry : std::filesystem::recursive_directory_iterator(source))
                 {
                     if (entry.is_regular_file())
                     {
-                        files.push_back(std::filesystem::relative(entry.path(), ssp));
+                        files.push_back(std::filesystem::relative(entry.path(), source));
                     }
                 }
 
@@ -337,7 +360,7 @@ namespace ssp4sim::snapshot
                     hasher.hash = fnv1a(reinterpret_cast<const std::byte *>(text.data()),
                                         text.size(), hasher.hash);
                     hasher.hash = fnv1a(&zero, 1, hasher.hash);
-                    hasher.add_file(ssp / relative);
+                    hasher.add_file(source / relative);
                 }
             }
             else

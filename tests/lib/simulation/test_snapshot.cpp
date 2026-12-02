@@ -776,6 +776,31 @@ TEST_CASE("snapshot identity is independent of the SSP path", "[snapshot]")
 }
 
 // ---------------------------------------------------------------------------
+// The archive loader retries an SSP path without its extension. Snapshot
+// fingerprinting must resolve the same source instead of failing a valid run.
+// ---------------------------------------------------------------------------
+TEST_CASE("snapshot resolves an SSP path with a removed extension", "[snapshot]")
+{
+    const fs::path ssp_dir = require_dahlquist();
+    TempDir dir("extension");
+
+    fs::path extended = ssp_dir;
+    extended += ".ssp";
+    REQUIRE_FALSE(fs::exists(extended));
+
+    const fs::path snapshot = dir.path() / "extension.snap";
+    SimulatorCore stepper(make_config(extended, dir.path() / "wd"));
+    stepper.init();
+    REQUIRE_NOTHROW(stepper.save_snapshot(snapshot));
+    REQUIRE(fs::exists(snapshot));
+
+    // The fallback must hash the same source as the plain directory path.
+    SimulatorCore restored(make_config(ssp_dir, dir.path() / "wd_restored"));
+    restored.init();
+    REQUIRE_NOTHROW(restored.load_snapshot(snapshot));
+}
+
+// ---------------------------------------------------------------------------
 // A successful save atomically replaces the target and leaves no temp files.
 // ---------------------------------------------------------------------------
 TEST_CASE("snapshot save leaves no temporary file", "[snapshot]")

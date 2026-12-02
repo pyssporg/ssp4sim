@@ -78,7 +78,7 @@ terminal/file logging (defaults `debug`/`disable`).
 
 | Key | Type | Required | Default | Notes |
 |---|---|---|---|---|
-| `simulation.ssp` | `string` | Yes | - | Path to SSP archive or unpacked SSP directory. |
+| `simulation.ssp` | `string` | Yes | - | Path to SSP archive or unpacked SSP directory. If the literal path is missing and has an extension, the loader and checkpoint fingerprinting retry without it, so `model.ssp` may name an unpacked `model` directory. |
 | `simulation.ssd` | `string` | No | `SystemStructure.ssd` | System structure file inside SSP context. |
 | `simulation.start_time` | `double` | Yes | - | Seconds. |
 | `simulation.stop_time` | `double` | Yes | - | Seconds. |
@@ -169,7 +169,7 @@ Notes:
 
 | Key | Type | Required | Default | Notes |
 |---|---|---|---|---|
-| `simulation.snapshot.directory` | `string` | No | *unset* | Optional checkpoint root for the control daemon. When set, `snapshot` and `restore` paths must resolve inside it; the daemon rejects a path outside with `bad_value`. Paths are canonicalized first, so `..` and symlinks that escape the directory are rejected. An empty or absent value permits any path. |
+| `simulation.snapshot.directory` | `string` | No | *unset* | Optional checkpoint root for the control daemon. When set, `snapshot` and `restore` paths must resolve inside it; the daemon rejects a path outside with `bad_value`. Paths are canonicalized first, so `..` and symlinks that escape the directory are rejected. An empty or absent value permits any path; the GUI then pre-fills Save paths under the system temporary directory. |
 
 ### `simulation.log.*`
 
