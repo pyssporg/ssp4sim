@@ -154,10 +154,9 @@ def test_loop_aware_converges_algebraic_loop(
     reference fixtures with 32 internal sub-iterations per macro step and checks
     the steady-state analytic fixed point is reached within 0.05.
 
-    Rationale: Regression anchor for nested loop handling. With the default
-    iteration count (SCC node count) the nested loop under-converges
-    (error ~0.36); only when the loop SCC is relaxed with enough internal
-    sub-iterations does the fixed point emerge. Both sub-step scheduling modes
+    Rationale: Regression anchor for nested loop handling. The fixture's
+    algebraic loop must reach the analytic fixed point when the loop SCC is
+    relaxed with enough internal sub-iterations. Both sub-step scheduling modes
     (fixed equal steps, geometric shrinking steps) must converge.
     """
     fixture_root = find_runnable_ssp(REFERENCE_SSP_ROOT / fixture)

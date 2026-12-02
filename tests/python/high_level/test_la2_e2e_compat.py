@@ -283,22 +283,19 @@ def test_executor_method_alias_accepted(method: str, tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 def test_legacy_loop_aware_keys_are_ignored(tmp_path: Path) -> None:
     """P7: the legacy `simulation.executor.loop_aware.*` key namespace is no
-    longer read. With ONLY legacy keys present (la2.* absent), the scheduler
-    falls back to its built-in defaults (iteration count = SCC node count), so
-    the nested loop under-relaxes and does NOT reach the fixed point.
+    longer read.
 
-    Observable: with shown iterations=1 the loop under-relaxes and the error is
-    ~0.36 (see FIXTURE.md / test_loop_aware_nested.py rationale). The la2.*
-    namespace here is deliberately absent, so a correct implementation (legacy
-    ignored -> defaults) fails loudly, while a buggy one that still honored the
-    legacy namespace would have converged.
+    With ONLY legacy keys present (la2.* absent), the scheduler must use the
+    built-in la2 defaults, so an explicit la2 configuration with those same
+    defaults must produce the same result. Explicitly applying the legacy
+    values must change the result; otherwise the probe cannot tell whether the
+    legacy namespace was read.
     """
     prepared = _prepare_fixture(tmp_path, "signal_nested_algebraic_loop")
     if prepared is None:
         pytest.skip("Missing fixture: signal_nested_algebraic_loop")
     runtime_ssp_root, workdir = prepared
 
-    # Legacy namespace only: a deliberately under-converged configuration.
     legacy_only = {
         "mode": "geometric",
         "iterations": 1,
@@ -318,10 +315,38 @@ def test_legacy_loop_aware_keys_are_ignored(tmp_path: Path) -> None:
     config = json.loads(config_path.read_text())
     del config["simulation"]["executor"]["la2"]
     config_path.write_text(json.dumps(config, indent=2))
+    legacy_err = _run_and_check(config_path, workdir / "result.csv", NESTED_SIGNALS)
 
-    max_err = _run_and_check(config_path, workdir / "result.csv", NESTED_SIGNALS)
-    assert max_err > STEADY_STATE_TOLERANCE, (
-        f"legacy loop_aware.* keys must be ignored: fixed-point error {max_err:.5f} "
-        f"is unexpectedly below/at {STEADY_STATE_TOLERANCE} (legacy iterations=1 "
-        f"should give ~0.36 — the empty la2.* namespace must have used defaults)"
+    default_config = write_la2_compat_config(
+        runtime_ssp_root,
+        workdir,
+        method="la2",
+        mode="linear",
+        iterations=-1,
+        factor=0.8,
+    )
+    default_err = _run_and_check(
+        default_config, workdir / "result.csv", NESTED_SIGNALS
+    )
+    assert math.isclose(legacy_err, default_err, rel_tol=0.0, abs_tol=1e-12), (
+        f"legacy loop_aware.* keys changed the result: legacy-only error "
+        f"{legacy_err:.6f} != la2 defaults {default_err:.6f}"
+    )
+
+    explicit_legacy_config = write_la2_compat_config(
+        runtime_ssp_root,
+        workdir,
+        method="la2",
+        mode="geometric",
+        iterations=1,
+        factor=0.8,
+    )
+    explicit_legacy_err = _run_and_check(
+        explicit_legacy_config, workdir / "result.csv", NESTED_SIGNALS
+    )
+    assert not math.isclose(
+        explicit_legacy_err, legacy_err, rel_tol=0.0, abs_tol=1e-12
+    ), (
+        f"probe is insensitive: explicit legacy values and legacy-only config "
+        f"both gave error {legacy_err:.6f}"
     )
