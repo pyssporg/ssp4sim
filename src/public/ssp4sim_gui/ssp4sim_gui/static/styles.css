@@ -159,6 +159,9 @@ button {
 
 #control-ribbon {
   min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
   padding: 6px 14px;
   background: var(--panel);
   border-bottom: 1px solid var(--line);
@@ -190,7 +193,7 @@ button {
   margin: 0;
 }
 
-#control-card .control-label {
+.control-label {
   color: var(--muted);
   font-size: 9.5px;
   letter-spacing: 0.06em;
@@ -219,26 +222,47 @@ button {
   text-align: right;
 }
 
-#control-card .config-row {
-  flex: none;
+.config-card {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   min-width: 0;
+  padding: 3px 8px;
+  border: 1px solid rgba(210, 153, 34, 0.45);
+  border-radius: var(--radius);
+  background: rgba(210, 153, 34, 0.08);
 }
 
-#control-card .config-row input {
+.config-card .control-label,
+.config-card button {
   flex: none;
-  width: 150px;
 }
 
-#control-card .config-current {
-  max-width: 190px;
+.config-card input {
+  flex: 1 1 120px;
+  min-width: 0;
+  max-width: 240px;
+  width: auto;
+}
+
+.config-card .config-current {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 360px;
   overflow: hidden;
   color: var(--muted);
   font-size: 10px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.config-card .config-warning {
+  flex: 0 1 auto;
+  min-width: 0;
+  color: var(--warn);
+  font-size: 10px;
+  white-space: normal;
 }
 
 #control-card .button-grid {

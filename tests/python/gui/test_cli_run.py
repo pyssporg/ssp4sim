@@ -418,9 +418,61 @@ def test_main_working_dir_forwarded_and_used_for_roots(monkeypatch, tmp_path):
     ]
     assert captured["cwd"] is None
     assert captured["app_kwargs"]["working_dir"] == str(working)
+    assert captured["app_kwargs"]["config_path"] == str(config)
     roots = captured["app_args"][1].roots()
     assert str((working / "wd").resolve()) in roots
     assert str((working / "out").resolve()) in roots
+
+
+def test_main_relative_run_resolves_against_working_dir(monkeypatch, tmp_path):
+    working = tmp_path / "working"
+    working.mkdir()
+    config = working / "embrace.json"
+    config.write_text(
+        json.dumps({"simulation": {"run_dir": "wd"}}), encoding="utf-8"
+    )
+    daemon = tmp_path / "ssp4simd"
+    socket_dir = tmp_path / "socket"
+    captured = {}
+
+    monkeypatch.setattr(
+        cli.tempfile, "mkdtemp", lambda *, prefix=None: str(socket_dir)
+    )
+
+    def fake_popen(command, cwd=None):
+        captured["command"] = command
+        return FakeProcess()
+
+    monkeypatch.setattr(cli.subprocess, "Popen", fake_popen)
+    monkeypatch.setattr(cli, "DaemonBackend", lambda socket_path: FakeBackend([True]))
+
+    def fake_create_app(*args, **kwargs):
+        captured["app_args"] = args
+        captured["app_kwargs"] = kwargs
+        return _fake_app()
+
+    monkeypatch.setattr(cli, "create_app", fake_create_app)
+    monkeypatch.setitem(
+        sys.modules, "uvicorn", types.SimpleNamespace(run=lambda app, **kw: None)
+    )
+
+    cli.main(
+        [
+            "--run",
+            "embrace.json",
+            "--working-dir",
+            str(working),
+            "--daemon",
+            str(daemon),
+            "--no-browser",
+        ]
+    )
+
+    assert captured["command"][:3] == [str(daemon), "--config", str(config.resolve())]
+    assert captured["app_kwargs"]["working_dir"] == str(working)
+    assert captured["app_kwargs"]["config_path"] == "embrace.json"
+    roots = captured["app_args"][1].roots()
+    assert str((working / "wd").resolve()) in roots
 
 
 def test_main_uses_socket_env_without_run(monkeypatch, tmp_path):

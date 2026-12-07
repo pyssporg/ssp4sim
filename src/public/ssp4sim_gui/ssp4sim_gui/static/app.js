@@ -1024,6 +1024,10 @@ function fillDefaultSnapshotPath() {
 }
 
 function renderConfigPath() {
+  const input = $('config-path');
+  if (input && !input.value && state.configPath) {
+    input.value = state.configPath;
+  }
   const node = $('config-current');
   if (!node) return;
   const text = state.workingDir ? `working dir: ${state.workingDir}` : '';
@@ -1523,6 +1527,12 @@ async function openConfig() {
   const path = String(input?.value ?? '').trim();
   if (!path) {
     showToast('Enter a config path first.', true);
+    return;
+  }
+  if (
+    state.configPath &&
+    !window.confirm('Opening a config resets the current simulation. Continue?')
+  ) {
     return;
   }
   try {

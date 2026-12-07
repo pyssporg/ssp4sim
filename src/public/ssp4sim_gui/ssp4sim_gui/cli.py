@@ -243,18 +243,26 @@ def main(argv: Optional[List[str]] = None) -> None:
         )
         raise SystemExit(2)
 
-    config = args.config
     working_dir = Path(args.working_dir) if args.working_dir is not None else Path.cwd()
+    config_arg = args.run if args.run is not None else args.config
+    config: Optional[Path] = None
+    if config_arg is not None:
+        config = config_arg if config_arg.is_absolute() else working_dir / config_arg
+        config = config.resolve()
     daemon: Optional[str] = None
     if args.run is not None:
-        config = args.run.resolve()
-        if args.config is not None and args.config.resolve() != config:
-            print(
-                "ssp4sim-gui: --config and --run name different files; "
-                "use --run alone to select the config.",
-                file=sys.stderr,
-            )
-            raise SystemExit(2)
+        other_config = args.config
+        if other_config is not None:
+            other_effective = (
+                other_config if other_config.is_absolute() else working_dir / other_config
+            ).resolve()
+            if other_effective != config:
+                print(
+                    "ssp4sim-gui: --config and --run name different files; "
+                    "use --run alone to select the config.",
+                    file=sys.stderr,
+                )
+                raise SystemExit(2)
         daemon = resolve_daemon(args.daemon)
         if daemon is None:
             print(
@@ -325,7 +333,7 @@ def main(argv: Optional[List[str]] = None) -> None:
             backend,
             store,
             simulation=simulation,
-            config_path=str(config) if config else None,
+            config_path=str(config_arg) if config_arg else None,
             working_dir=str(working_dir),
         )
 
