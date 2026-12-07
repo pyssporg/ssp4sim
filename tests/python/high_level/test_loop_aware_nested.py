@@ -55,7 +55,7 @@ def write_loop_aware_config(
     simulation["stop_time"] = 0.25
     simulation["timestep"] = 0.001
     simulation["tolerance"] = 1e-4
-    simulation["working_dir"] = str(workdir)
+    simulation["run_dir"] = str(workdir)
 
     executor = simulation["executor"]
     executor["method"] = "la2"

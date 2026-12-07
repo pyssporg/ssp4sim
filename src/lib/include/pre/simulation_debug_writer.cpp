@@ -27,7 +27,7 @@ namespace ssp4sim::pre
         analysis::SspSystemNode *system_tree,
         const analysis::AnalysisGraphData &graph_data)
     {
-        std::ofstream(config_->working_dir / "tree_output.txt") << system_tree->get_tree();
+        std::ofstream(config_->run_dir / "tree_output.txt") << system_tree->get_tree();
 
         std::vector<utils::graph::Node *> all_nodes;
         for (auto &n : graph_data.model_nodes)
@@ -36,7 +36,7 @@ namespace ssp4sim::pre
             all_nodes.push_back(n.get());
         for (auto &n : graph_data.connection_nodes)
             all_nodes.push_back(n.get());
-        std::ofstream(config_->working_dir / "graph_output.dot") << utils::graph::Node::to_dot(all_nodes);
+        std::ofstream(config_->run_dir / "graph_output.dot") << utils::graph::Node::to_dot(all_nodes);
     }
 
     void SimulationDebugWriter::write_start_values(utils::graph::Node *system_tree)
@@ -86,7 +86,7 @@ namespace ssp4sim::pre
         std::vector<utils::graph::Node *> model_nodes;
         for (auto &[name, model] : models)
             model_nodes.push_back(model.get());
-        std::ofstream(config_->working_dir / "model_graph.dot") << utils::graph::Node::to_dot(model_nodes);
+        std::ofstream(config_->run_dir / "model_graph.dot") << utils::graph::Node::to_dot(model_nodes);
     }
 
 } // namespace ssp4sim::pre

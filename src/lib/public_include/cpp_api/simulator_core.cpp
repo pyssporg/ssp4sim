@@ -112,9 +112,9 @@ namespace ssp4sim
 
         p->conf = std::make_unique<SharedConfig>(std::move(config));
 
-        LOG_INFO(p->log, "[{func}] - Working directory: {}", __func__, p->conf->working_dir.c_str());
+        LOG_INFO(p->log, "[{func}] - Working directory: {}", __func__, p->conf->run_dir.c_str());
 
-        std::filesystem::create_directories(p->conf->working_dir);
+        std::filesystem::create_directories(p->conf->run_dir);
 
         if (!p->conf->log_file.parent_path().empty())
         {
@@ -171,7 +171,7 @@ namespace ssp4sim
 
             if (p->conf->sqlite.enable)
             {
-                p->recorder->add_sink(std::make_unique<signal::SqliteWALRecorderSink>(p->conf->working_dir, p->session_uuid, p->conf->sqlite.file, p->conf->record_derivatives, p->conf->sqlite.flush_interval));
+                p->recorder->add_sink(std::make_unique<signal::SqliteWALRecorderSink>(p->conf->run_dir, p->session_uuid, p->conf->sqlite.file, p->conf->record_derivatives, p->conf->sqlite.flush_interval));
             }
         }
 

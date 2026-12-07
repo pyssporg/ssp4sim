@@ -36,7 +36,7 @@ namespace
             {"timestep", timestep},
             {"tolerance", 1e-6},
             {"speed", 0.0},
-            {"working_dir", workdir.string()},
+            {"run_dir", workdir.string()},
             {"executor", {{"method", "jacobi"}, {"forward_derivatives", false}}},
             {"log", {{"fmu", false},
                      {"level_terminal", "disable"},

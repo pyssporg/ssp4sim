@@ -90,7 +90,7 @@ namespace
             {"stop_time", stop_time},
             {"timestep", 0.01},
             {"tolerance", 1e-6},
-            {"working_dir", workdir.string()},
+            {"run_dir", workdir.string()},
             {"executor", {{"method", "jacobi"}, {"forward_derivatives", false}}},
             {"log", {{"fmu", false},
                      {"level_terminal", "disable"},

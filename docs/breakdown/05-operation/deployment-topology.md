@@ -28,5 +28,6 @@ The product ships as a Linux tarball plus an engine wheel and a GUI wheel and ru
 - **Runtime environment:**
   - Linux x86_64, Ubuntu 22.04 primary.
   - No environment variables required; all configuration via JSON file.
-  - The `working_dir` config key anchors output locations.
+  - The `run_dir` config key is the per-run output and scratch directory (default `./wd/default`). One base serves every relative path: the daemon working directory (`--working-dir`, default cwd) resolves a relative `--config`, `load_config`, and snapshot/restore request path, and every relative path inside a config.
+  - Per-run defaults are `run_dir/result.csv`, `run_dir/sim.log`, and `run_dir/start_values.csv`, with the auto-named SQLite database under `run_dir`; an explicit relative `recording.sqlite.file` or `log.start_values` resolves against the working directory, not `run_dir`.
   - `ssp4simd` binds a Unix domain socket path supplied with `--socket` (mode 0600); it opens no listening network port (`INFO-010`).

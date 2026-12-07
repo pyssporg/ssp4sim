@@ -92,11 +92,20 @@ namespace ssp4sim
         ssp4cpp::utils::log::Logger *log = nullptr;
 
     public:
+        // Directory every relative path in this config resolves against. Set
+        // by `load` to an absolute, normalized path.
+        std::filesystem::path base_dir;
+
         // Common
         std::string ssp_path;
         std::string ssd;
 
-        std::filesystem::path working_dir = "./wd/default";
+        std::filesystem::path run_dir = "./wd/default";
+
+        /// Resolve \p p against `base_dir`. An absolute \p p passes through
+        /// unchanged (`operator/` semantics); the result is lexically
+        /// normalized.
+        std::filesystem::path resolve(const std::filesystem::path &p) const;
 
         // Optional path policy for checkpoint files. Empty means any path is
         // allowed; when set, `snapshot`/`restore` only accept paths inside it.
@@ -149,6 +158,9 @@ namespace ssp4sim
 
         static SharedConfig from_file(const std::filesystem::path &path,
                                       ssp4cpp::utils::log::Logger *log = nullptr);
+        static SharedConfig from_file(const std::filesystem::path &path,
+                                      const std::filesystem::path &base_dir,
+                                      ssp4cpp::utils::log::Logger *log = nullptr);
         static SharedConfig from_string(std::string_view config,
                                         ssp4cpp::utils::log::Logger *log = nullptr);
         static SharedConfig from_json(const nlohmann::json &data,
@@ -156,7 +168,9 @@ namespace ssp4sim
 
     private:
         SharedConfig() = default;
-        void load(const nlohmann::json &data, ssp4cpp::utils::log::Logger *log);
+        void load(const nlohmann::json &data,
+                  const std::filesystem::path &base_dir,
+                  ssp4cpp::utils::log::Logger *log);
     };
 
 }

@@ -22,7 +22,7 @@ def build_embrace_config(root: Path, workdir: Path) -> Path:
 
     simulation = config["simulation"]
     simulation["stop_time"] = 1.0
-    simulation["working_dir"] = str(workdir)
+    simulation["run_dir"] = str(workdir)
     simulation["log"]["file"] = str(workdir / "sim.log")
 
     recording = simulation["recording"]

@@ -6,7 +6,7 @@
         "stop_time": 1.0,
         "timestep": 0.001,
         "tolerance": 1e-4,
-        "working_dir": "./wd/loop_aware_nested",
+        "run_dir": "./wd/loop_aware_nested",
         "executor": {
             "method": "la2",
             "thread_pool_workers": 5,

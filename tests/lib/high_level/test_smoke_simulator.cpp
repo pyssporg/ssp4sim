@@ -55,7 +55,7 @@ namespace
         config["simulation"]["stop_time"] = 1.0;
         config["simulation"]["timestep"] = 0.1;
         config["simulation"]["tolerance"] = 1e-4;
-        config["simulation"]["working_dir"] = workdir.string();
+        config["simulation"]["run_dir"] = workdir.string();
 
         config["simulation"]["recording"]["enable"] = true;
         config["simulation"]["recording"]["wait_for"] = true;
@@ -90,7 +90,7 @@ namespace
             {"timestep", 0.01},
             {"tolerance", 1e-6},
             {"speed", 0.1},
-            {"working_dir", workdir.string()},
+            {"run_dir", workdir.string()},
             {"executor", {{"method", "jacobi"}, {"forward_derivatives", false}}},
             {"log", {{"fmu", false},
                      {"level_terminal", "disable"},
@@ -128,7 +128,7 @@ namespace
         config["simulation"]["stop_time"] = 1.0;
         config["simulation"]["timestep"] = 0.1;
         config["simulation"]["tolerance"] = 1e-4;
-        config["simulation"]["working_dir"] = workdir.string();
+        config["simulation"]["run_dir"] = workdir.string();
 
         config["simulation"]["log"]["level_terminal"] = "error";
         config["simulation"]["log"]["level_file"] = "info";
@@ -207,7 +207,7 @@ TEST_CASE("SharedConfig instances are independent", "[high_level][smoke][config]
     const auto a = ssp4sim::SharedConfig::from_string(R"json({
         "simulation": {
             "ssp": "./fake.ssp",
-            "working_dir": "./wd/a",
+            "run_dir": "./wd/a",
             "start_time": 0.0,
             "stop_time": 1.0,
             "timestep": 0.1,
@@ -220,7 +220,7 @@ TEST_CASE("SharedConfig instances are independent", "[high_level][smoke][config]
     const auto b = ssp4sim::SharedConfig::from_string(R"json({
         "simulation": {
             "ssp": "./fake.ssp",
-            "working_dir": "./wd/b",
+            "run_dir": "./wd/b",
             "start_time": 0.0,
             "stop_time": 1.0,
             "timestep": 0.1,
@@ -232,8 +232,8 @@ TEST_CASE("SharedConfig instances are independent", "[high_level][smoke][config]
 
     REQUIRE(a.speed == 1.5);
     REQUIRE(b.speed == 0.5);
-    REQUIRE(a.working_dir == fs::path("./wd/a"));
-    REQUIRE(b.working_dir == fs::path("./wd/b"));
+    REQUIRE(a.run_dir == (fs::current_path() / "./wd/a").lexically_normal());
+    REQUIRE(b.run_dir == (fs::current_path() / "./wd/b").lexically_normal());
 }
 
 // ---------------------------------------------------------------------------

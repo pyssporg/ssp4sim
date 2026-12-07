@@ -219,6 +219,28 @@ button {
   text-align: right;
 }
 
+#control-card .config-row {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+#control-card .config-row input {
+  flex: none;
+  width: 150px;
+}
+
+#control-card .config-current {
+  max-width: 190px;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 #control-card .button-grid {
   flex: none;
   display: flex;

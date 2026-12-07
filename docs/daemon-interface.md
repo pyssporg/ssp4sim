@@ -43,8 +43,10 @@ Artifact schema and compatibility rules are core-owned and specified in
 - The socket is created with mode `0600`. A stale socket path is replaced, a
   live server at the path refuses startup, and the socket is unlinked on clean
   shutdown and on `SIGTERM`/`SIGINT`.
-- `--config PATH` is required. `-h`/`--help` and `-v`/`--version` are also
-  available.
+- `--config PATH` and `--socket PATH` are required. `--working-dir PATH` is the
+  single base for the session: a relative `--config` path and every relative path
+  inside the config resolve against it (default: the process CWD). `-h`/`--help`
+  and `-v`/`--version` are also available.
 - There is no network listener, authentication, authorization, or TLS. Every
   connected client may issue every command. Protect the socket path with
   filesystem permissions and process isolation.
@@ -57,6 +59,9 @@ Start the daemon with both required arguments:
 ```bash
 ssp4simd --config ./resources/embrace/embrace.json --socket /tmp/ssp4sim.sock
 ```
+
+Add `--working-dir ./runs` to resolve a relative `--config` and every relative
+path inside the config there instead of the process CWD.
 
 ### Envelope
 
@@ -74,7 +79,8 @@ Success response:
 
 ```json
 {"v": 1, "id": 7, "ok": true, "state": "initialized", "sim_time": 0.0,
- "speed": 0.0, "session_id": "...", "artifacts": []}
+ "speed": 0.0, "session_id": "...", "artifacts": [],
+ "working_dir": "/abs/base", "config_path": "/abs/config.json"}
 ```
 
 Failure response:
@@ -101,7 +107,9 @@ of the request that produced it; other events carry no `id`.
 | `pause` | optional `at` (seconds) | `ok: true` |
 | `resume` | — | `ok: true` |
 | `stop` | optional `at` (seconds) | `ok: true` |
-| `state` | — | `ok`, `state`, `sim_time`, `speed`, `session_id`, `artifacts` |
+| `state` | — | `ok`, `state`, `sim_time`, `speed`, `session_id`, `artifacts`, `working_dir`, `config_path` |
+| `load_config` | `path` (non-empty string) | `ok`, `config_path`, `working_dir`, `state` |
+| `set_working_dir` | `path` (non-empty string, existing directory) | `ok`, `working_dir`, `config_path`, `state` |
 | `set_speed` | `speed` (finite, `>= 0`), optional `at` | `ok: true` |
 | `set_override` | `side` (`input`/`output`), `model`, `name`, `k`, `m` (finite), optional `at` | `ok: true` |
 | `clear_override` | `side`, `model`, `name`, optional `at` | `ok: true` |
@@ -130,10 +138,33 @@ that job runs, `state` is served from the run captured when the job began and
 returns `server_busy`. `shutdown` joins any lifecycle job, stops and waits for a
 live run, closes clients, unlinks the socket, and exits.
 
+### Loading config and changing the base
+
+`load_config` replaces the simulation configuration. `path` is a non-empty
+string resolved against the daemon working directory when relative. The daemon
+builds and initializes the replacement before swapping it in, so a parse or init
+failure returns an error and leaves the current runner, `config_path`, and
+`working_dir` unchanged. Success returns the resolved `config_path`, the
+`working_dir`, and the resulting `state` (`initialized`). Use it to pick up file
+edits; `reset` and `restore` rebuild from the in-memory config and do not re-read
+the file.
+
+`set_working_dir` changes the base that relative config and request paths
+resolve against. `path` must be an existing directory. The daemon rebuilds the
+runner from the current `config_path` against the new base before committing, and
+returns `working_dir`, `config_path`, and `state`.
+
+Both commands return `bad_value` for a missing, empty, or invalid `path`,
+`bad_state` while the run is `running` or `paused`, and `server_busy` while a
+`reset`/`restore` lifecycle operation is in progress. The `state` response
+reports the active `working_dir` and `config_path`; `state` events do not carry
+them.
+
 ### Reset, snapshot, and restore
 
 `reset` replaces the session in place with a freshly built initialized session
-from the original parsed config. No in-memory simulation state (FMUs, rings,
+from the in-memory config loaded at construction or by `load_config`; it does not
+re-read the file. No in-memory simulation state (FMUs, rings,
 resolver frontiers, time, or pending snapshot requests) survives. The poll
 thread emits the old run's terminal `state` and `done` before the fresh
 `initialized` state. Configured output destinations are reused rather than
@@ -163,10 +194,11 @@ partially written file never replaces a good checkpoint. A snapshot request
 still pending when a reset, restore, or shutdown tears down the run is settled
 as `run_ended`; to discard a completed checkpoint, delete the file manually.
 
-When `simulation.snapshot.directory` is set, `snapshot` and `restore` reject a
-`path` outside that directory with `bad_value`; paths are canonicalized first,
-so `..` and symlinks that resolve outside are rejected too. When the key is
-absent, any path is accepted.
+When `simulation.snapshot.directory` is set, `snapshot` and `restore` first
+resolve a relative `path` against the daemon working directory, then reject it
+with `bad_value` when the result falls outside that directory; paths are
+canonicalized first, so `..` and symlinks that resolve outside are rejected too.
+When the key is absent, any path is accepted.
 
 `restore` is asynchronous like `reset`: it replies `accepted`, stops and joins
 any live run on a background thread and calls the public
@@ -323,7 +355,8 @@ routes and payloads.
 - At most eight clients per daemon.
 - One NDJSON line is limited to 1 MiB.
 - There is no authentication, TLS, or network listener in the daemon.
-- No parameter mutation command; edit the configuration and reset, or restart.
+- No parameter mutation command; edit the configuration and `load_config`, or
+  restart. `reset` rebuilds from the in-memory config, not the file.
 - No single-step command.
 - No event replay or history; read `state` after connecting.
 - Snapshot files are build/version specific and are not portable across FMU

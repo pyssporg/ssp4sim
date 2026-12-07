@@ -23,6 +23,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import __version__
 from .backends.base import BackendError, EngineBackend, Event
+from .cli import _config_roots, _read_simulation
 from .results.base import ResultSource, RunInfo, Series
 from .results.store import ResultStore, StoreError
 
@@ -43,8 +44,10 @@ ALLOWED_COMMANDS = {
     "shutdown",
     "snapshot",
     "restore",
+    "load_config",
+    "set_working_dir",
 }
-LONG_COMMANDS = {"start", "stop", "reset", "restore"}
+LONG_COMMANDS = {"start", "stop", "reset", "restore", "load_config"}
 
 
 def _run_dict(run: RunInfo, *, include_signals: bool = True) -> Dict[str, Any]:
@@ -68,23 +71,45 @@ def _error(status: int, code: str, message: str) -> JSONResponse:
     )
 
 
-def _default_snapshot_dir(simulation: Dict[str, Any]) -> str:
+def _default_snapshot_dir(
+    simulation: Dict[str, Any],
+    base: Optional[Path] = None,
+) -> str:
     """Directory the control card pre-fills a checkpoint path with.
 
     Prefer the daemon's configured snapshot root. Otherwise use the system
     temporary directory so a Save needs no setup and does not write checkpoints
     into the simulation working directory. Relative configured paths resolve
-    against the process cwd, matching how the engine and a ``--run`` daemon
-    resolve them.
+    against ``base`` (the daemon working directory), matching how the engine and
+    a ``--run`` daemon resolve them.
     """
 
-    base = Path.cwd()
+    base = Path(base) if base is not None else Path.cwd()
     snapshot = simulation.get("snapshot")
     directory = snapshot.get("directory") if isinstance(snapshot, dict) else None
     if isinstance(directory, str) and directory.strip():
         path = Path(directory)
         return str((path if path.is_absolute() else base / path).resolve())
     return tempfile.gettempdir()
+
+
+def _daemon_working_dir(
+    backend: EngineBackend,
+    status: Dict[str, Any],
+) -> Optional[str]:
+    """Return the connected daemon's working directory, if it reports one."""
+
+    if status.get("backend") != "daemon" or not status.get("connected"):
+        return None
+    try:
+        state = backend.send({"cmd": "state"}, timeout=2.0)
+    except BackendError:
+        return None
+    if isinstance(state, dict) and state.get("ok", True) is not False:
+        value = state.get("working_dir")
+        if isinstance(value, str) and value:
+            return value
+    return None
 
 
 def _sse(kind: str, payload: Dict[str, Any]) -> str:
@@ -99,12 +124,14 @@ def create_app(
     *,
     simulation: Optional[Dict[str, Any]] = None,
     config_path: Optional[str] = None,
+    working_dir: Optional[str] = None,
 ) -> FastAPI:
     app = FastAPI(title="ssp4sim lab", version=__version__, docs_url="/api/docs", redoc_url=None)
     app.state.backend = backend
     app.state.store = store
     app.state.simulation = simulation or {}
     app.state.config_path = config_path
+    app.state.working_dir = working_dir or str(Path.cwd())
 
     static_dir = Path(__file__).with_name("static")
     app.mount("/static", StaticFiles(directory=str(static_dir), check_dir=False), name="static")
@@ -142,6 +169,7 @@ def create_app(
     @app.get("/api/config")
     def config() -> Dict[str, Any]:
         status = backend.status()
+        working_dir = _daemon_working_dir(backend, status) or app.state.working_dir
         return {
             "ok": True,
             "version": __version__,
@@ -150,8 +178,47 @@ def create_app(
             "offline": status.get("backend") == "offline",
             "results_roots": store.roots(),
             "config_path": app.state.config_path,
+            "working_dir": working_dir,
             "simulation": app.state.simulation,
-            "snapshot_default_dir": _default_snapshot_dir(app.state.simulation),
+            "snapshot_default_dir": _default_snapshot_dir(
+                app.state.simulation, Path(working_dir)
+            ),
+        }
+
+    @app.post("/api/config")
+    def open_config(payload: Dict[str, Any] = Body(...)) -> Any:
+        path = payload.get("path")
+        if not isinstance(path, str) or not path.strip():
+            raise HTTPException(status_code=400, detail="path is required")
+
+        response = backend.send({"cmd": "load_config", "path": path}, timeout=120.0)
+        if not response.get("ok", True):
+            return response
+
+        returned_path = response.get("config_path")
+        working_dir = response.get("working_dir") or app.state.working_dir
+        simulation: Dict[str, Any] = {}
+        roots: List[Path] = []
+        if isinstance(returned_path, str) and returned_path:
+            config_path = Path(returned_path)
+            simulation = _read_simulation(config_path)
+            roots = _config_roots(config_path, simulation, base=Path(working_dir))
+        if not roots:
+            roots = [Path(working_dir)]
+
+        store.set_roots(roots)
+        app.state.config_path = returned_path or app.state.config_path
+        app.state.working_dir = str(working_dir)
+        app.state.simulation = simulation
+        return {
+            "ok": True,
+            "config_path": app.state.config_path,
+            "working_dir": app.state.working_dir,
+            "simulation": simulation,
+            "results_roots": store.roots(),
+            "snapshot_default_dir": _default_snapshot_dir(
+                simulation, Path(app.state.working_dir)
+            ),
         }
 
     @app.get("/api/state")

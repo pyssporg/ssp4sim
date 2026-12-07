@@ -6,7 +6,7 @@
         "stop_time": 200,
         "timestep": 0.01,
         "tolerance": 1e-4,
-        "working_dir": "./wd/embrace",
+        "run_dir": "./wd/embrace",
         "executor": {
             "method": "jacobi",
             "thread_pool_workers": 5,

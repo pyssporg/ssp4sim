@@ -1,3 +1,4 @@
+import json
 import queue
 import tempfile
 
@@ -24,6 +25,7 @@ class StubBackend:
     def __init__(self):
         self.requests = []
         self.subscriptions = []
+        self.timeouts = []
         self.state_response = {
             "v": 1,
             "ok": True,
@@ -31,14 +33,19 @@ class StubBackend:
             "sim_time": 1.0,
             "speed": 2.0,
         }
+        self.load_config_response = {"v": 1, "ok": True}
 
     def status(self):
         return {"backend": "stub", "connected": True, "detail": "in-memory"}
 
     def send(self, request, timeout=10.0):
         self.requests.append(dict(request))
-        if request.get("cmd") == "state":
+        self.timeouts.append(timeout)
+        command = request.get("cmd")
+        if command == "state":
             return dict(self.state_response)
+        if command == "load_config":
+            return dict(self.load_config_response)
         return {"v": 1, "ok": True}
 
     def subscribe(self):
@@ -85,7 +92,7 @@ def test_config_defaults_snapshot_dir_to_configured_root(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     backend = StubBackend()
     simulation = {
-        "working_dir": "wd",
+        "run_dir": "wd",
         "snapshot": {"directory": "checkpoints"},
     }
     app = create_app(
@@ -106,12 +113,124 @@ def test_config_defaults_snapshot_dir_to_temp_dir(tmp_path, monkeypatch):
     app = create_app(
         backend,
         ResultStore([tmp_path]),
-        simulation={"working_dir": "wd"},
+        simulation={"run_dir": "wd"},
     )
     with TestClient(app) as test_client:
         config = test_client.get("/api/config").json()
 
     assert config["snapshot_default_dir"] == tempfile.gettempdir()
+
+
+def test_config_prefers_connected_daemon_working_dir(tmp_path):
+    class DaemonStub(StubBackend):
+        def status(self):
+            return {
+                "backend": "daemon",
+                "connected": True,
+                "socket": str(tmp_path / "daemon.sock"),
+            }
+
+    backend = DaemonStub()
+    backend.state_response = {
+        "v": 1,
+        "ok": True,
+        "state": "paused",
+        "working_dir": str(tmp_path / "daemon-wd"),
+    }
+    app = create_app(backend, ResultStore([tmp_path]), working_dir=str(tmp_path))
+    with TestClient(app) as test_client:
+        config = test_client.get("/api/config").json()
+
+    assert config["working_dir"] == str(tmp_path / "daemon-wd")
+
+
+def test_post_config_loads_and_updates_state(tmp_path):
+    working = tmp_path / "work"
+    working.mkdir()
+    config_file = tmp_path / "sim.json"
+    simulation = {
+        "run_dir": "run",
+        "recording": {"csv": {"file": "logs/result.csv"}},
+        "snapshot": {"directory": "snaps"},
+    }
+    config_file.write_text(json.dumps({"simulation": simulation}), encoding="utf-8")
+
+    backend = StubBackend()
+    backend.load_config_response = {
+        "v": 1,
+        "ok": True,
+        "config_path": str(config_file),
+        "working_dir": str(working),
+        "state": {"state": "paused"},
+    }
+    app = create_app(backend, ResultStore([tmp_path]), working_dir=str(tmp_path))
+    with TestClient(app) as test_client:
+        response = test_client.post("/api/config", json={"path": str(config_file)})
+        config = test_client.get("/api/config").json()
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["ok"] is True
+    assert body["config_path"] == str(config_file)
+    assert body["working_dir"] == str(working)
+    assert body["simulation"] == simulation
+    assert body["results_roots"] == [
+        str((working / "run").resolve()),
+        str((working / "logs").resolve()),
+    ]
+    assert body["snapshot_default_dir"] == str((working / "snaps").resolve())
+    assert {"cmd": "load_config", "path": str(config_file)} in backend.requests
+    assert config["config_path"] == str(config_file)
+    assert config["working_dir"] == str(working)
+    assert config["simulation"] == simulation
+
+
+def test_post_config_returns_daemon_failure_unchanged(client):
+    failure = {
+        "v": 1,
+        "ok": False,
+        "error": {"code": "bad_config", "message": "cannot parse"},
+    }
+    client.backend.load_config_response = failure
+
+    response = client.post("/api/config", json={"path": "/tmp/bad.json"})
+
+    assert response.status_code == 200
+    assert response.json() == failure
+
+
+@pytest.mark.parametrize("payload", [{}, {"path": ""}, {"path": "   "}, {"path": 5}])
+def test_post_config_rejects_bad_path(client, payload):
+    response = client.post("/api/config", json=payload)
+
+    assert response.status_code == 400
+
+
+def test_post_config_backend_failure_is_502(tmp_path):
+    from ssp4sim_gui.backends.base import BackendError
+
+    class BrokenBackend(StubBackend):
+        def send(self, request, timeout=10.0):
+            if request.get("cmd") == "load_config":
+                raise BackendError("transport", "socket closed")
+            return super().send(request, timeout=timeout)
+
+    app = create_app(BrokenBackend(), ResultStore([tmp_path]))
+    with TestClient(app) as test_client:
+        response = test_client.post("/api/config", json={"path": str(tmp_path / "x.json")})
+
+    assert response.status_code == 502
+    assert response.json()["error"]["code"] == "transport"
+
+
+def test_result_store_set_roots_replaces_and_dedupes(tmp_path):
+    store = ResultStore([tmp_path / "first"])
+    store.set_roots([tmp_path / "second", tmp_path / "second", str(tmp_path / "first")])
+
+    assert store.roots() == [
+        str((tmp_path / "second").resolve()),
+        str((tmp_path / "first").resolve()),
+    ]
 
 
 def test_discovery_can_omit_signal_metadata(client):

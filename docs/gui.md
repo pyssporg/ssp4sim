@@ -85,9 +85,8 @@ When running from source, build the engine first (`cmake --build build`) so
 `ssp4simd` exists; the released wheels install it on `PATH`. `--run` finds
 `build/src/public/ssp4sim_server/ssp4simd` automatically; otherwise it uses
 `--daemon`, `$SSP4SIM_DAEMON`, or `ssp4simd` on `PATH`. The private daemon
-inherits the GUI's working directory, so relative `ssp`/`working_dir` paths in
-the config resolve as if you launched the daemon from where you launched
-`ssp4sim-gui`.
+inherits the GUI's working directory (or receives `--working-dir`), so a relative
+`--run` config path and every relative path in that config resolve from there.
 
 From source, start the daemon, then the GUI:
 
@@ -104,8 +103,15 @@ ssp4sim-gui \
 
 Open <http://127.0.0.1:8765/>. Use `--no-browser` to suppress the automatic
 browser launch. `--config ./resources/embrace/embrace.json` additionally adds the
-configured working directory (resolved against the GUI's cwd) to the result
+configured `run_dir` (resolved against the working directory) to the result
 roots and shows the configured start/stop/timestep.
+
+`--working-dir D` is the single base for a relative config path and every
+relative path in that config, and for the default result roots (default: the
+current directory). It is forwarded to a `--run` daemon; an
+attached daemon keeps its own base, which the GUI reads from `state` for the
+snapshot default and after Open. Without `--results-dir`, the GUI initially
+scans the GUI working directory.
 
 For a one-off run, the GUI can own the daemon:
 
@@ -122,9 +128,9 @@ View existing artifacts without a daemon:
 ssp4sim-gui --offline --results-dir ./wd
 ```
 
-`--results-dir` is repeatable and defaults to the current working directory; the
-store accepts `.csv`, `.sqlite`, and `.db` artifacts. Every path the GUI opens
-must resolve inside one of these roots.
+`--results-dir` is repeatable and defaults to the working directory
+(`--working-dir`, default cwd); the store accepts `.csv`, `.sqlite`, and `.db`
+artifacts. Every path the GUI opens must resolve inside one of these roots.
 
 `--daemon-socket` defaults to `$SSP4SIM_SOCKET`; with neither `--offline` nor a
 daemon socket the GUI starts offline automatically. The server binds to
@@ -137,6 +143,7 @@ authentication.
 | Area | Capability |
 |---|---|
 | Control | Start, pause, resume, stop, reset, set speed, save/restore a snapshot, and live state/time read-out |
+| Config | Open a JSON config through the daemon (`load_config`), updating result roots, snapshot default, and run settings; rejected while running or paused |
 | Runs | Discover result files under the roots, open a path, keep several runs open, close them |
 | Signals | Lazy run → model → storage → signal tree, full-path search, selected-only, expand/collapse; checking a signal adds it to the active plot; string signals are value-only |
 | Plots | Canvas time-series with several signals per plot, several plot tabs, fit/zoom/pan, normalize; Follow fits all history by default, and a positive numeric Window (s) rolls that many seconds |
@@ -228,7 +235,10 @@ Save sends `snapshot(path)` and Restore sends `restore(path, start=true)`.
 The path field is pre-filled with a timestamped checkpoint under
 `/api/config`'s `snapshot_default_dir`, which is the configured
 `simulation.snapshot.directory` when set, otherwise the system temporary
-directory; a blank field falls back to the same default when Save is pressed.
+directory; a relative configured directory resolves against the daemon working
+directory, and a blank field falls back to the same default when Save is pressed.
+A relative Save/Restore path resolves against the daemon working directory before
+the daemon checks it against that snapshot directory.
 Save waits for the correlated `snapshot` event, and Stop/Reset stay disabled
 until it arrives, so a checkpoint cannot be silently cancelled by retiring the
 run.
@@ -240,6 +250,19 @@ and all mutating controls stay disabled while one is pending, so a Restore
 issued after Reset does not race the daemon into `server_busy`. A checkpoint
 does not store active Values/Overrides Apply entries, so Restore starts with no
 overrides; re-apply them afterward.
+
+The Config row's status span shows one line, `working dir: <path>`, for the
+daemon's active working directory; the loaded config path stays in the Open
+input, not in that span.
+
+The control card's **Config** row opens a JSON config through the daemon
+(`POST /api/config {path}` → `load_config`). A relative `path` resolves against
+the daemon working directory. The daemon builds and initializes
+the replacement before swapping it in, so a bad config leaves the current runner
+unchanged. On success the GUI re-reads the config, replaces its result roots with
+that config's `run_dir`/CSV paths under the daemon working directory, and
+updates the snapshot default and run settings. Open is rejected while the run is
+running or paused, or during reset/restore.
 
 ## Result Artifacts And Live Data
 
@@ -285,9 +308,9 @@ observable in real time.
 
 The daemon publishes a per-run `session_id` and absolute artifact paths in
 `state` and `done`; this is identity for the active run, not a full run
-manifest. Use `simulation.working_dir` per run or a `[TIME]` token in
+manifest. Use `simulation.run_dir` per run or a `[TIME]` token in
 `simulation.recording.csv.file`; otherwise each run overwrites
-`working_dir/result.csv` and clients must use the new `session_id` to tell the
+`run_dir/result.csv` and clients must use the new `session_id` to tell the
 runs apart.
 
 The complete read-only contract for these files, including the SQLite schema and
@@ -315,8 +338,9 @@ package (or its dependencies) to run them.
 
 ## Limits
 
-- Configuration and fixed parameters are startup-only; the daemon has no
-  set-parameter command. Edit the JSON and `reset`, or restart the daemon.
+- Configuration and fixed parameters are not set by a parameter command. Edit
+  the JSON and use **Open** (`load_config`), or restart the daemon; `reset`
+  rebuilds from the in-memory config and does not re-read the file.
 - In SQLite runs, tunable parameters are recorded as time series when
   `simulation.recording.record_inputs` is enabled, so they are selectable and
   plottable under `model > parameters`. Fixed parameters that are not recorded
@@ -331,8 +355,9 @@ package (or its dependencies) to run them.
   to a running daemon; with neither, the GUI is view-only. The daemon executable
   is `--daemon PATH`, else `$SSP4SIM_DAEMON`, else `ssp4simd` on `PATH`, else
   the in-tree build path `build/src/public/ssp4sim_server/ssp4simd`; the
-  private daemon inherits the GUI's working directory, so relative
-  `ssp`/`working_dir`/CSV paths resolve against where you launched `ssp4sim-gui`.
+  private daemon inherits the GUI's working directory or receives
+  `--working-dir`, so a relative config path and every relative path in that
+  config resolve there.
 - Engine speed `0` means as fast as possible and is shown as `unlimited`. The
   speed box suggests `1.0` (realtime) while the engine is unlimited; type a
   value and press Set or Enter to apply it. Entering `0` keeps unlimited.

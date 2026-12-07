@@ -28,7 +28,8 @@ namespace ssp4simd
     class Daemon
     {
     public:
-        explicit Daemon(std::string config_path);
+        explicit Daemon(std::string config_path,
+                        std::filesystem::path working_dir = {});
         ~Daemon();
 
         Daemon(const Daemon &) = delete;
@@ -86,6 +87,8 @@ namespace ssp4simd
         };
 
         json do_state(const json &id);
+        json do_load_config(const json &id, const json &request);
+        json do_set_working_dir(const json &id, const json &request);
         json do_reset(const json &id);
         json do_restore(const json &id, const json &request);
         json do_set_override(const json &id, const json &request, bool clear);
@@ -108,6 +111,16 @@ namespace ssp4simd
         void stop_snapshot_worker();
         void run_snapshot_worker();
         void reset_monitor_baseline(const ssp4sim::RunInfo &info);
+
+        /// Resolve a request path against `working_dir_` when it is relative,
+        /// then weakly-canonicalize it. Absolute paths pass through.
+        std::filesystem::path resolve_request_path(const std::string &path) const;
+
+        // The config file that produced runner_ and the directory its
+        // relative paths resolve against. load_config/set_working_dir keep the
+        // two consistent.
+        std::string config_path_;
+        std::filesystem::path working_dir_;
 
         // The canonical checkpoint path policy (empty means any path is
         // allowed).

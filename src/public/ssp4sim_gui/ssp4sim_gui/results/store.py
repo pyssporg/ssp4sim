@@ -59,6 +59,23 @@ class ResultStore:
     def roots(self) -> List[str]:
         return list(self._roots)
 
+    def set_roots(self, roots: Union[PathLike, Iterable[PathLike]]) -> None:
+        """Replace the discovery roots, resolving and de-duplicating them.
+
+        Open sources are kept: their run ids stay valid until the caller closes
+        them, even if a new root set no longer covers their files.
+        """
+
+        if isinstance(roots, (str, Path)):
+            roots = [roots]
+        resolved_roots: List[str] = []
+        for root in roots:
+            resolved = str(Path(root).resolve())
+            if resolved not in resolved_roots:
+                resolved_roots.append(resolved)
+        with self._lock:
+            self._roots = resolved_roots
+
     def resolve(self, path: PathLike) -> Path:
         candidate = Path(path)
         if not candidate.is_absolute():

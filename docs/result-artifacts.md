@@ -44,6 +44,9 @@ Written by `CsvRecorderSink`:
   ignore the tail after the last newline until the next refresh.
 - There is no metadata row and no escaping of commas, quotes, or newlines inside
   signal names or string values.
+- Default path is `simulation.run_dir/result.csv`. An explicit
+  `simulation.recording.csv.file` overrides it; a relative value resolves against
+  the daemon working directory and an absolute value is used as given.
 
 ## SQLite artifacts
 
@@ -96,11 +99,13 @@ run, or use the `run_id` advertised in the daemon's `artifacts` entry. Then
 select the tables whose name starts with `I<run_id>_`.
 
 Default file name is `<epoch_seconds>_<session_uuid>.sqlite` under
-`simulation.working_dir` (default `./wd/default`).
-`simulation.recording.sqlite.file` overrides it; a relative value resolves under
-the working directory and an absolute value is used as given. With an explicit
-file name, consecutive runs share one database and are distinguished by
-`run_id`.
+`simulation.run_dir` (default `./wd/default`).
+`simulation.recording.sqlite.file` overrides it; an explicit relative value
+resolves against the daemon working directory (not `simulation.run_dir`), and an
+absolute value is used as given. Relative config paths, including
+`simulation.run_dir` itself, resolve against the working directory
+(`--working-dir`, default process CWD). With an explicit file name, consecutive
+runs share one database and are distinguished by `run_id`.
 
 ### Roles sidecar
 

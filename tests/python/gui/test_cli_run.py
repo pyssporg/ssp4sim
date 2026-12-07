@@ -4,6 +4,7 @@ No real daemon is started: ``subprocess.Popen``, the backend, and uvicorn are
 replaced with small fakes so the spawn/start/cleanup contract is observable.
 """
 
+import json
 import subprocess
 import sys
 import types
@@ -164,6 +165,36 @@ def test_spawn_daemon_argv_cwd_and_temp_socket(monkeypatch, tmp_path):
     assert captured["cwd"] is None
 
 
+def test_spawn_daemon_forwards_working_dir(monkeypatch, tmp_path):
+    config = tmp_path / "embrace.json"
+    config.write_text("{}", encoding="utf-8")
+    socket_dir = tmp_path / "socket"
+    working = tmp_path / "working"
+    captured = {}
+
+    monkeypatch.setattr(
+        cli.tempfile, "mkdtemp", lambda *, prefix=None: str(socket_dir)
+    )
+
+    def fake_popen(command, cwd=None):
+        captured["command"] = command
+        return FakeProcess()
+
+    monkeypatch.setattr(cli.subprocess, "Popen", fake_popen)
+
+    cli._spawn_daemon("/opt/ssp4simd", config, working_dir=working)
+
+    assert captured["command"] == [
+        "/opt/ssp4simd",
+        "--config",
+        str(config),
+        "--working-dir",
+        str(working),
+        "--socket",
+        str(socket_dir / "daemon.sock"),
+    ]
+
+
 def test_live_flush_warning():
     missing = {"recording": {"csv": {"enable": True}}}
     disabled_flush = {"recording": {"csv": {"enable": True, "flush_interval": 0}}}
@@ -180,7 +211,7 @@ def test_config_roots_resolve_relative_to_process_cwd(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
     config = tmp_path / "elsewhere" / "config.json"
     simulation = {
-        "working_dir": "./wd",
+        "run_dir": "./wd",
         "recording": {"csv": {"file": "./out/result.csv"}},
     }
 
@@ -320,6 +351,76 @@ def test_main_run_spawns_starts_and_cleans_up(monkeypatch, tmp_path):
     assert backend.closed is True
     assert process.terminated is True
     assert not socket_dir.exists()
+
+
+def test_main_working_dir_forwarded_and_used_for_roots(monkeypatch, tmp_path):
+    working = tmp_path / "working"
+    working.mkdir()
+    config = tmp_path / "embrace.json"
+    config.write_text(
+        json.dumps(
+            {
+                "simulation": {
+                    "run_dir": "wd",
+                    "recording": {"csv": {"file": "out/result.csv"}},
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    daemon = tmp_path / "ssp4simd"
+    socket_dir = tmp_path / "socket"
+    process = FakeProcess()
+    captured = {}
+
+    monkeypatch.setattr(
+        cli.tempfile, "mkdtemp", lambda *, prefix=None: str(socket_dir)
+    )
+
+    def fake_popen(command, cwd=None):
+        captured["command"] = command
+        captured["cwd"] = cwd
+        return process
+
+    monkeypatch.setattr(cli.subprocess, "Popen", fake_popen)
+    monkeypatch.setattr(cli, "DaemonBackend", lambda socket_path: FakeBackend([True]))
+
+    def fake_create_app(*args, **kwargs):
+        captured["app_args"] = args
+        captured["app_kwargs"] = kwargs
+        return _fake_app()
+
+    monkeypatch.setattr(cli, "create_app", fake_create_app)
+    monkeypatch.setitem(
+        sys.modules, "uvicorn", types.SimpleNamespace(run=lambda app, **kw: None)
+    )
+
+    cli.main(
+        [
+            "--run",
+            str(config),
+            "--working-dir",
+            str(working),
+            "--daemon",
+            str(daemon),
+            "--no-browser",
+        ]
+    )
+
+    assert captured["command"] == [
+        str(daemon),
+        "--config",
+        str(config.resolve()),
+        "--working-dir",
+        str(working),
+        "--socket",
+        str(socket_dir / "daemon.sock"),
+    ]
+    assert captured["cwd"] is None
+    assert captured["app_kwargs"]["working_dir"] == str(working)
+    roots = captured["app_args"][1].roots()
+    assert str((working / "wd").resolve()) in roots
+    assert str((working / "out").resolve()) in roots
 
 
 def test_main_uses_socket_env_without_run(monkeypatch, tmp_path):

@@ -21,6 +21,11 @@ From a source checkout, use the built executable:
 ./build/src/public/ssp4sim_app/sim_app ./resources/embrace/embrace.json
 ```
 
+`sim_app CONFIG [--working-dir D]` uses `D` as the single base: a relative
+`CONFIG` and every relative path inside it resolve against `D` (default: the
+process CWD). `simulation.run_dir` (default `./wd/default` under `D`) is the
+per-run output and scratch directory.
+
 Show the embedded CLI version:
 
 ```bash
@@ -59,12 +64,14 @@ locally when offline. From a source checkout, install the package editable with
 
 `--run` spawns a private `ssp4simd` and stops it on exit. The daemon loads the
 config and stays `initialized`; press **Start** in the GUI to run it.
-`--daemon-socket`
-defaults to `$SSP4SIM_SOCKET`, and the GUI runs offline automatically when
-neither it nor `--offline` is given. `--results-dir` is repeatable and defaults
-to the current working directory; `.csv`, `.sqlite`, and `.db` artifacts are
-accepted. The server binds `127.0.0.1:8765`; `--host` changes the address and a
-non-loopback bind requires `--allow-remote` (there is no authentication).
+`--working-dir D` is the single base for a relative config path and every
+relative path in that config (default cwd); it is forwarded to a `--run` daemon.
+`--daemon-socket` defaults to `$SSP4SIM_SOCKET`, and the GUI runs offline
+automatically when neither it nor `--offline` is given. `--results-dir` is
+repeatable and defaults to the working directory (`--working-dir`, default cwd);
+`.csv`, `.sqlite`, and `.db` artifacts are accepted. The server binds
+`127.0.0.1:8765`; `--host` changes the address and a non-loopback bind requires
+`--allow-remote` (there is no authentication).
 
 See [GUI](gui.md) for the architecture, live-data caveats, security, and tests.
 
@@ -141,7 +148,7 @@ auto config = ssp4sim::SharedConfig::from_string(R"({
     "stop_time": 2000,
     "timestep": 0.01,
     "tolerance": 1e-4,
-    "working_dir": "./wd/from_string",
+    "run_dir": "./wd/from_string",
     "executor": {"method": "jacobi"}
   }
 })");
@@ -338,9 +345,11 @@ see [Build From Source](build_from_source.md#control-daemon).
 ssp4simd --config ./resources/embrace/embrace.json --socket /tmp/ssp4sim.sock
 ```
 
-`--config` and `--socket` are both required, and only the separated
-`--config <path>` / `--socket <path>` forms are accepted. `-h`/`--help` and
-`-v`/`--version` are also available. The socket is created with mode `0600`, a
+`--config` and `--socket` are both required; `--working-dir <path>` is optional
+and is the single base for a relative `--config` path and every relative path
+inside the config (default: the process CWD). Only the
+separated `--config <path>` / `--socket <path>` forms are accepted. `-h`/`--help`
+and `-v`/`--version` are also available. The socket is created with mode `0600`, a
 stale socket path is replaced, a live server at the path refuses startup, and
 the socket is unlinked on clean shutdown and on SIGTERM/SIGINT. One
 single-threaded poll loop serves all clients, with at most eight clients

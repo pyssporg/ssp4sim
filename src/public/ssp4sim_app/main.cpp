@@ -3,6 +3,7 @@
 #include "cpp_api/simulator.hpp"
 
 #include <exception>
+#include <filesystem>
 #include <iostream>
 #include <string>
 
@@ -19,7 +20,7 @@ namespace
 {
     void print_help(const char *program_name)
     {
-        std::cout << "Usage: " << program_name << " <config.json>\n"
+        std::cout << "Usage: " << program_name << " [--working-dir <path>] <config.json>\n"
                   << "       " << program_name << " -h | --help\n"
                   << "       " << program_name << " -v | --version\n"
                   << "\n"
@@ -29,6 +30,8 @@ namespace
                   << "  config.json          Path to the simulation JSON configuration file.\n"
                   << "\n"
                   << "Options:\n"
+                  << "  --working-dir <path> Base directory for relative paths in the config.\n"
+                  << "                       Defaults to the current working directory.\n"
                   << "  -h, --help           Show this help message and exit.\n"
                   << "  -v, --version        Show the embedded CLI version and exit.\n"
                   << "\n"
@@ -42,9 +45,15 @@ namespace
 
 int main(int argc, char *argv[])
 {
-    if (argc == 2)
+    ssp4cpp::utils::log::Logger* log = ssp4cpp::utils::log::simple_logger();
+    LOG_INFO(log, "---SSP4SIM---");
+
+    std::string config_path;
+    std::filesystem::path working_dir = std::filesystem::current_path();
+
+    for (int i = 1; i < argc; ++i)
     {
-        const std::string arg = argv[1];
+        const std::string arg = argv[i];
 
         if (arg == "-h" || arg == "--help")
         {
@@ -57,28 +66,50 @@ int main(int argc, char *argv[])
             std::cout << SSP4SIM_APP_VERSION << '\n';
             return 0;
         }
+
+        if (arg == "--working-dir")
+        {
+            if (i + 1 >= argc)
+            {
+                print_help(argv[0]);
+                LOG_ERROR(log, "--working-dir requires a path");
+                return 1;
+            }
+            working_dir = argv[++i];
+            continue;
+        }
+
+        if (!arg.empty() && arg.front() == '-')
+        {
+            print_help(argv[0]);
+            LOG_ERROR(log, "Unknown option: {}", arg);
+            return 1;
+        }
+
+        if (!config_path.empty())
+        {
+            print_help(argv[0]);
+            LOG_ERROR(log, "Only one config path is allowed");
+            return 1;
+        }
+
+        config_path = arg;
     }
 
-    ssp4cpp::utils::log::Logger* log = ssp4cpp::utils::log::simple_logger();
-    LOG_INFO(log, "---SSP4SIM---");
-
-    std::string config_path;
-
-    if (argc == 2)
-    {
-        config_path = std::string(argv[1]);
-        LOG_INFO(log, "[{}] Config: {}", __func__, config_path);
-    }
-    else
+    if (config_path.empty())
     {
         print_help(argv[0]);
         LOG_ERROR(log, "Need a config path, --help, or --version");
         return 1;
     }
 
+    LOG_INFO(log, "[{}] Config: {}", __func__, config_path);
+    LOG_INFO(log, "[{}] Working dir: {}", __func__, working_dir.string());
+
     try
     {
-        auto sim = ssp4sim::Simulator(config_path);
+        auto sim = ssp4sim::Simulator(
+            ssp4sim::SharedConfig::from_file(config_path, working_dir));
         sim.init();
         sim.simulate();
     }

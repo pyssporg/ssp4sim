@@ -47,7 +47,7 @@ def write_config(
     simulation["timestep"] = timestep
     simulation["tolerance"] = 1e-4
     simulation["speed"] = speed
-    simulation["working_dir"] = str(workdir)
+    simulation["run_dir"] = str(workdir)
 
     executor = simulation["executor"]
     executor["method"] = "jacobi"

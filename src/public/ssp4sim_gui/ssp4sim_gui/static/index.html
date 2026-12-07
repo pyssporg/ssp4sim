@@ -47,6 +47,12 @@
         <button id="btn-save-state" class="btn ghost small" type="button">Save</button>
         <button id="btn-restore-state" class="btn warn small" type="button">Restore</button>
       </div>
+      <div class="config-row">
+        <label class="control-label" for="config-path">Config</label>
+        <input id="config-path" type="text" placeholder="path/to/config.json" spellcheck="false" autocomplete="off" aria-label="Config path">
+        <button id="btn-open-config" class="btn ghost small" type="button">Open</button>
+        <span id="config-current" class="config-current" aria-live="polite"></span>
+      </div>
       <p id="control-note" class="note">Idle. Connect to a backend or load a recorded run.</p>
     </section>
   </section>

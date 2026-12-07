@@ -43,7 +43,7 @@ namespace
             {"timestep", 0.001},
             {"tolerance", 1e-4},
             {"speed", 0.0},
-            {"working_dir", workdir.string()},
+            {"run_dir", workdir.string()},
             {"initialization", {{"method", "dependency"}, {"iterations", 100}}},
             {"log", {{"fmu", false},
                      {"level_terminal", "disable"},

@@ -29,15 +29,15 @@ namespace ssp4sim::signal
         }
     }
 
-    SqliteWALRecorderSink::SqliteWALRecorderSink(std::filesystem::path working_dir, std::string session_uuid, std::optional<std::filesystem::path> file_override, bool record_derivatives, uint64_t flush_interval)
+    SqliteWALRecorderSink::SqliteWALRecorderSink(std::filesystem::path run_dir, std::string session_uuid, std::optional<std::filesystem::path> file_override, bool record_derivatives, uint64_t flush_interval)
         : log(ssp4cpp::utils::log::make_logger("ssp4sim.signal.SqliteWALRecorderSink")),
-          working_dir(std::move(working_dir)),
+          run_dir(std::move(run_dir)),
           session_uuid(std::move(session_uuid)),
           file_override(std::move(file_override)),
           record_derivatives(record_derivatives),
           flush_interval(flush_interval)
     {
-        LOG_DEBUG(log, "[{func}] Working dir {dir}", __func__, this->working_dir.string());
+        LOG_DEBUG(log, "[{func}] Working dir {dir}", __func__, this->run_dir.string());
     }
 
     SqliteWALRecorderSink::~SqliteWALRecorderSink()
@@ -54,7 +54,7 @@ namespace ssp4sim::signal
         else
         {
             const auto epoch = utils::time::current_epoch_seconds();
-            filename = working_dir / std::format("{}_{}.sqlite", epoch, session_uuid);
+            filename = run_dir / std::format("{}_{}.sqlite", epoch, session_uuid);
         }
 
         utils::io::create_parent_folder(filename.string());

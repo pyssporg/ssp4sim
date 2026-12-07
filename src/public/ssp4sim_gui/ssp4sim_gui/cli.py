@@ -49,7 +49,7 @@ def _read_simulation(config: Path) -> Dict[str, Any]:
         "start_time",
         "stop_time",
         "timestep",
-        "working_dir",
+        "run_dir",
         "speed",
         "recording",
         "snapshot",
@@ -70,17 +70,22 @@ def _live_flush_warning(simulation: Dict[str, Any]) -> Optional[str]:
     )
 
 
-def _config_roots(config: Path, simulation: Dict[str, Any]) -> List[Path]:
+def _config_roots(
+    config: Path,
+    simulation: Dict[str, Any],
+    base: Optional[Path] = None,
+) -> List[Path]:
     """Best-effort result directories implied by a simulation config.
 
-    The engine resolves relative paths against its process cwd and a ``--run``
-    daemon inherits the GUI's cwd, so the GUI uses its own cwd here. Absolute
-    paths are used as-is.
+    Relative paths resolve against ``base`` (the GUI working directory, or the
+    daemon's when a ``--run`` daemon is given ``--working-dir``). Absolute paths
+    are used as-is. ``base`` defaults to the process cwd for callers that do not
+    have one.
     """
 
     roots: List[Path] = []
-    base = Path.cwd()
-    working = simulation.get("working_dir")
+    base = Path(base) if base is not None else Path.cwd()
+    working = simulation.get("run_dir")
     if isinstance(working, str) and working:
         candidate = Path(working)
         roots.append(candidate if candidate.is_absolute() else base / candidate)
@@ -117,14 +122,20 @@ def resolve_daemon(explicit: Optional[Path]) -> Optional[str]:
     return _in_tree_daemon()
 
 
-def _spawn_daemon(daemon: str, config: Path) -> Tuple[subprocess.Popen, Path]:
+def _spawn_daemon(
+    daemon: str,
+    config: Path,
+    working_dir: Optional[Path] = None,
+) -> Tuple[subprocess.Popen, Path]:
     socket_dir = Path(tempfile.mkdtemp(prefix="ssp4sim-gui-"))
     socket_dir.mkdir(parents=True, exist_ok=True)
     socket_path = socket_dir / "daemon.sock"
+    command = [daemon, "--config", str(config)]
+    if working_dir is not None:
+        command.extend(["--working-dir", str(working_dir)])
+    command.extend(["--socket", str(socket_path)])
     try:
-        process = subprocess.Popen(
-            [daemon, "--config", str(config), "--socket", str(socket_path)]
-        )
+        process = subprocess.Popen(command)
     except BaseException:
         shutil.rmtree(socket_dir, ignore_errors=True)
         raise
@@ -172,6 +183,13 @@ def build_parser() -> argparse.ArgumentParser:
         "--config",
         type=Path,
         help="simulation JSON config, used to pre-fill result directories and run settings",
+    )
+    parser.add_argument(
+        "--working-dir",
+        type=Path,
+        default=None,
+        metavar="PATH",
+        help="base directory for relative config paths (default: current directory)",
     )
     parser.add_argument(
         "--run",
@@ -226,6 +244,7 @@ def main(argv: Optional[List[str]] = None) -> None:
         raise SystemExit(2)
 
     config = args.config
+    working_dir = Path(args.working_dir) if args.working_dir is not None else Path.cwd()
     daemon: Optional[str] = None
     if args.run is not None:
         config = args.run.resolve()
@@ -252,9 +271,9 @@ def main(argv: Optional[List[str]] = None) -> None:
         warning = _live_flush_warning(simulation)
         if warning:
             print(f"ssp4sim-gui: warning: {warning}", file=sys.stderr)
-        roots.extend(_config_roots(config, simulation))
+        roots.extend(_config_roots(config, simulation, base=working_dir))
     if not roots:
-        roots = [Path.cwd()]
+        roots = [working_dir]
 
     seen: set = set()
     unique_roots: List[Path] = []
@@ -287,7 +306,11 @@ def main(argv: Optional[List[str]] = None) -> None:
     try:
         if args.run is not None:
             try:
-                daemon_process, socket_dir = _spawn_daemon(daemon, config)
+                daemon_process, socket_dir = _spawn_daemon(
+                    daemon,
+                    config,
+                    working_dir=working_dir if args.working_dir is not None else None,
+                )
             except OSError as exc:
                 print(f"ssp4sim-gui: cannot start {daemon}: {exc}", file=sys.stderr)
                 raise SystemExit(2)
@@ -303,6 +326,7 @@ def main(argv: Optional[List[str]] = None) -> None:
             store,
             simulation=simulation,
             config_path=str(config) if config else None,
+            working_dir=str(working_dir),
         )
 
         url = f"http://{args.host}:{args.port}/"

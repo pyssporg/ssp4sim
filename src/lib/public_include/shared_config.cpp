@@ -11,6 +11,13 @@
 
 namespace ssp4sim
 {
+    std::filesystem::path SharedConfig::resolve(
+        const std::filesystem::path &p) const
+    {
+        // `operator/` keeps an absolute right-hand side unchanged.
+        return (base_dir / p).lexically_normal();
+    }
+
     ExecutorOptions ExecutorOptions::from_json(const nlohmann::json &data)
     {
         utils::Config cfg(data);
@@ -57,7 +64,7 @@ namespace ssp4sim
                                          ssp4cpp::utils::log::Logger *log)
     {
         SharedConfig config;
-        config.load(data, log);
+        config.load(data, std::filesystem::current_path(), log);
         return config;
     }
 
@@ -65,34 +72,57 @@ namespace ssp4sim
                                            ssp4cpp::utils::log::Logger *log)
     {
         const utils::Config cfg = utils::Config::fromString(text);
-        return from_json(*cfg.resolvePath(""), log);
+        SharedConfig config;
+        config.load(*cfg.resolvePath(""), std::filesystem::current_path(), log);
+        return config;
     }
 
     SharedConfig SharedConfig::from_file(const std::filesystem::path &path,
                                          ssp4cpp::utils::log::Logger *log)
     {
-        if (!std::filesystem::exists(path))
+        return from_file(path, std::filesystem::current_path(), log);
+    }
+
+    SharedConfig SharedConfig::from_file(const std::filesystem::path &path,
+                                         const std::filesystem::path &base_dir,
+                                         ssp4cpp::utils::log::Logger *log)
+    {
+        // Resolve the config file itself against the base directory first, so
+        // a relative path is opened relative to `base_dir` (an absolute path
+        // passes through).
+        const auto resolved_base =
+            std::filesystem::absolute(base_dir).lexically_normal();
+        const auto config_file = (resolved_base / path).lexically_normal();
+
+        if (!std::filesystem::exists(config_file))
         {
-            throw std::runtime_error("Config file does not exist: " + path.string());
+            throw std::runtime_error("Config file does not exist: " +
+                                     config_file.string());
         }
 
-        const utils::Config cfg = utils::Config::fromFile(path);
-        return from_json(*cfg.resolvePath(""), log);
+        const utils::Config cfg = utils::Config::fromFile(config_file);
+        SharedConfig config;
+        config.load(*cfg.resolvePath(""), resolved_base, log);
+        return config;
     }
 
     void SharedConfig::load(const nlohmann::json &data,
+                            const std::filesystem::path &base_dir,
                             ssp4cpp::utils::log::Logger *log)
     {
         this->log = log ? log : ssp4cpp::utils::log::simple_logger();
+        this->base_dir = std::filesystem::absolute(base_dir).lexically_normal();
 
         utils::Config cfg(data);
 
         LOG_DEBUG(this->log, "[{}] Seting up common config", __func__);
         // Common
-        ssp_path = cfg.getString("simulation.ssp");
+        ssp_path = resolve(cfg.getString("simulation.ssp")).string();
+        // `ssd` stays raw: it is archive-relative and is not rebased.
         ssd = cfg.getOr("simulation.ssd", "SystemStructure.ssd");
 
-        working_dir = std::filesystem::path(cfg.getOr("simulation.working_dir", "./wd/default"));
+        run_dir = resolve(
+            std::filesystem::path(cfg.getOr("simulation.run_dir", "./wd/default")));
 
         // Optional checkpoint path policy. Absent (or null) leaves it
         // unset, which permits any path.
@@ -104,8 +134,8 @@ namespace ssp4sim
                 throw std::invalid_argument(
                     "simulation.snapshot.directory must be a string");
             }
-            snapshot_dir =
-                std::filesystem::path(snapshot_dir_node->get<std::string>());
+            snapshot_dir = resolve(
+                std::filesystem::path(snapshot_dir_node->get<std::string>()));
         }
 
         // Model parameters (owns the experiment times).
@@ -148,8 +178,9 @@ namespace ssp4sim
             }
             csv.flush_interval = utils::time::s_to_ns(csv_flush_interval_s);
 
-            auto default_result_file = working_dir / "result.csv";
-            csv.file = std::filesystem::path(cfg.getOr("simulation.recording.csv.file", default_result_file.string()));
+            auto default_result_file = run_dir / "result.csv";
+            csv.file = resolve(
+                std::filesystem::path(cfg.getOr("simulation.recording.csv.file", default_result_file.string())));
         }
 
         sqlite.enable = cfg.getOr("simulation.recording.sqlite.enable", false);
@@ -160,7 +191,9 @@ namespace ssp4sim
             const auto file_str = cfg.getOr("simulation.recording.sqlite.file", "");
             if (!file_str.empty())
             {
-                sqlite.file = std::filesystem::path(working_dir / file_str);
+                // Explicit path: relative values resolve against `base_dir`,
+                // not `run_dir`.
+                sqlite.file = resolve(std::filesystem::path(file_str));
             }
 
             const auto sqlite_flush_interval_s = cfg.getOr("simulation.recording.sqlite.flush_interval", 1.0);
@@ -177,9 +210,10 @@ namespace ssp4sim
         enable_recording = csv.enable || sqlite.enable;
 
         // Log
-        auto default_log_file = working_dir / "sim.log";
+        auto default_log_file = run_dir / "sim.log";
 
-        log_file = std::filesystem::path(cfg.getOr("simulation.log.file", default_log_file.string()));
+        log_file = resolve(
+            std::filesystem::path(cfg.getOr("simulation.log.file", default_log_file.string())));
 
         level_terminal = cfg.getOr("simulation.log.level_terminal", "debug");
 
@@ -189,9 +223,12 @@ namespace ssp4sim
 
         level_cutelog = cfg.getOr("simulation.log.level_cutelog", "disable");
 
-        auto default_start_value_log_file = cfg.getOr("simulation.log.start_values", "start_values.csv");
+        // Default stays per-run; an explicit relative value resolves against
+        // `base_dir`. An absolute default passes through `resolve` unchanged.
+        auto default_start_value_log_file = run_dir / "start_values.csv";
 
-        start_value_log_file = working_dir / default_start_value_log_file;
+        start_value_log_file = resolve(std::filesystem::path(
+            cfg.getOr("simulation.log.start_values", default_start_value_log_file.string())));
 
         LOG_DEBUG(this->log, "Setup of SharedConfig complete");
     }

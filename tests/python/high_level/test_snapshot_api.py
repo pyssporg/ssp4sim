@@ -39,7 +39,7 @@ def write_config(ssp_root: Path, workdir: Path) -> Path:
     simulation["timestep"] = 0.01
     simulation["tolerance"] = 1e-6
     simulation["speed"] = 0.1
-    simulation["working_dir"] = str(workdir)
+    simulation["run_dir"] = str(workdir)
 
     executor = simulation["executor"]
     executor["method"] = "jacobi"

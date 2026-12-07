@@ -23,8 +23,41 @@ is the startup pace and can be changed at runtime with `set_speed()`.
    - replaced by defaults (for optional keys, using `getOr`).
    - `getOr` does not hide type errors; it only handles missing keys.
 5. All string reads support `[TIME]` substitution, replaced with the current timestamp string.
-6. `simulation.working_dir` anchors default output locations for the recorder
-   and log files when explicit paths are omitted.
+6. `simulation.run_dir` is the per-run output and scratch directory (default
+   `./wd/default` under the working directory); it supplies the default CSV,
+   SQLite, log, and start-value paths. An explicit relative override resolves
+   against the working directory, not `run_dir`; see [Path resolution](#path-resolution).
+
+### Path resolution
+
+There is one base: the **working directory**. `sim_app`, `ssp4simd`, and a `--run`
+GUI daemon take it from `--working-dir`; otherwise it is the process CWD
+(`SharedConfig::from_file(path, base_dir)` stores it as `base_dir` and
+`SharedConfig::resolve` applies it). Every relative path — including the config
+file's own path — resolves against that base; absolute paths pass through
+unchanged.
+
+- Config file: `sim_app <config>`, `ssp4simd --config <config>`, the daemon
+  `load_config` request, and a GUI `--run` config resolve a relative path
+  against the working directory.
+- Config values: relative `simulation.ssp`, `simulation.run_dir`,
+  `simulation.recording.csv.file`, `simulation.recording.sqlite.file`,
+  `simulation.log.file`, `simulation.log.start_values`, and
+  `simulation.snapshot.directory` all resolve against the working directory.
+- Defaults are per-run: `simulation.run_dir/result.csv` (`recording.csv.file`
+  omitted), `simulation.run_dir/sim.log` (`log.file` omitted),
+  `simulation.run_dir/start_values.csv` (`log.start_values` omitted), and the
+  auto-named SQLite database under `simulation.run_dir` (`recording.sqlite.file`
+  omitted). `simulation.run_dir` itself defaults to `./wd/default` under the
+  working directory.
+- Consequence: an explicit relative `simulation.recording.sqlite.file` or
+  `simulation.log.start_values` resolves against the working directory, **not**
+  against `simulation.run_dir`.
+- Exception: `simulation.ssd` and an FMU `component.source` referenced inside the
+  SSP are archive-relative and are not rebased against the working directory.
+
+The in-process API uses the process CWD unless a `SharedConfig` is built with an
+explicit base.
 
 ## Expected JSON Shape
 
@@ -43,7 +76,7 @@ terminal/file logging (defaults `debug`/`disable`).
     "timestep": 0.1,
     "tolerance": 1e-4,
     "speed": 0.0,
-    "working_dir": "./wd/embrace",
+    "run_dir": "./wd/embrace",
     "executor": {
       "method": "jacobi",
       "thread_pool_workers": 5,
@@ -86,7 +119,7 @@ terminal/file logging (defaults `debug`/`disable`).
 | `simulation.timestep` | `double` | Yes | - | Seconds. |
 | `simulation.tolerance` | `double` | Yes | - | FMU experiment tolerance. |
 | `simulation.speed` | `double` | No | `0.0` | Wall-clock pace for the outer macro steps: `0` runs as fast as possible; a value `> 0` advances simulation time `speed` times faster than wall time (`1` = realtime). Must be finite and `>= 0`. Timing only; simulation results do not change. |
-| `simulation.working_dir` | `string` | No | `./wd/default` | Base directory for default recorder and log output paths. |
+| `simulation.run_dir` | `string` | No | `./wd/default` | Per-run output and scratch directory for default CSV, SQLite, log, and start-value files. A relative value resolves against the working directory; see [Path resolution](#path-resolution). |
 
 ### `simulation.executor.*`
 
@@ -156,11 +189,11 @@ Notes:
 | Key | Type | Required | Default | Notes |
 |---|---|---|---|---|
 | `simulation.recording.csv.enable` | `bool` | No | `true` | Enables the CSV export recorder. CSV is the portable export path for the primary local database artifact. |
-| `simulation.recording.csv.file` | `string` | No | `simulation.working_dir/result.csv` | Output CSV path (`[TIME]` supported). When omitted, the recorder writes to the working directory. |
+| `simulation.recording.csv.file` | `string` | No | `simulation.run_dir/result.csv` | Output CSV path (`[TIME]` supported). When omitted, the recorder writes to `simulation.run_dir/result.csv`; an explicit relative value resolves against the working directory. |
 | `simulation.recording.csv.interval` | `double` | No | `0.0` | Seconds between recorded CSV samples; `0.0` records every timestep. |
 | `simulation.recording.csv.flush_interval` | `double` | No | `1.0` | Wall-clock seconds between incremental CSV flushes. The recorder writes buffered rows to disk periodically during the run (once rows are complete), so a run interrupted before a clean shutdown still keeps its recorded data and live readers see recent rows. `0.0` disables periodic flushing: rows wait in a 500-row ring and are written only when it wraps, with the tail buffered until stop. |
-| `simulation.recording.sqlite.enable` | `bool` | No | `false` | Enables the SQLite WAL recorder for live-concurrent-reader access. When `simulation.recording.sqlite.file` is absent (default), SQLite WAL writes one database file per simulation run, named `{epoch_seconds}_{session_uuid}.sqlite`, in the working directory — this is the safe default for concurrent simulations. When `sqlite.file` is set, the sink writes to that specific path instead (sequential-only — see safety table below). Within each file, every signal storage creates a separate table named `{run_id}_{model}_{storage_name}` storing `timestamp_ns`, `simulation_time_s`, and the storage variables. WAL journal mode allows concurrent readers during writes. The writer commits periodically (`simulation.recording.sqlite.flush_interval`, default 1 s) and whenever 10,000 inserted rows accumulate, uses `PRAGMA synchronous=NORMAL`, and defers WAL checkpointing until shutdown to reduce commit overhead; transactions remain atomic, but the last committed transactions can be less durable than SQLite `FULL` synchronous mode if the host loses power. |
-| `simulation.recording.sqlite.file` | `string` | No | *auto-generated* | Output SQLite database path, resolved under `simulation.working_dir` when set (`[TIME]` supported). When **absent** (the default), the sink auto-generates one `.sqlite` file per run as `{epoch_seconds}_{session_uuid}.sqlite` in `simulation.working_dir`. When **set**, the sink writes to the specified path — this is an opt-in for sequential-only workflows that need a stable known path. The shared-file mode (`sqlite.file` set) **must never** be used with concurrent writers. |
+| `simulation.recording.sqlite.enable` | `bool` | No | `false` | Enables the SQLite WAL recorder for live-concurrent-reader access. When `simulation.recording.sqlite.file` is absent (default), SQLite WAL writes one database file per simulation run, named `{epoch_seconds}_{session_uuid}.sqlite`, in `simulation.run_dir` — this is the safe default for concurrent simulations. When `sqlite.file` is set, the sink writes to that specific path instead (sequential-only — see safety table below). Within each file, every signal storage creates a separate table named `{run_id}_{model}_{storage_name}` storing `timestamp_ns`, `simulation_time_s`, and the storage variables. WAL journal mode allows concurrent readers during writes. The writer commits periodically (`simulation.recording.sqlite.flush_interval`, default 1 s) and whenever 10,000 inserted rows accumulate, uses `PRAGMA synchronous=NORMAL`, and defers WAL checkpointing until shutdown to reduce commit overhead; transactions remain atomic, but the last committed transactions can be less durable than SQLite `FULL` synchronous mode if the host loses power. |
+| `simulation.recording.sqlite.file` | `string` | No | *auto-generated* | Output SQLite database path (`[TIME]` supported); a relative value resolves against the working directory (not `simulation.run_dir`), an absolute value is used as given. When **absent** (the default), the sink auto-generates one `.sqlite` file per run as `{epoch_seconds}_{session_uuid}.sqlite` in `simulation.run_dir`. When **set**, the sink writes to the specified path — this is an opt-in for sequential-only workflows that need a stable known path. The shared-file mode (`sqlite.file` set) **must never** be used with concurrent writers. |
 | `simulation.recording.sqlite.flush_interval` | `double` | No | `1.0` | Wall-clock seconds between periodic commits. The sink commits the open transaction when at least this much wall time has elapsed since the previous flush, so live readers see rows without waiting for a batch boundary. `0.0` disables periodic commits: rows are committed only at the 10,000-row batch boundary and at stop. |
 | `simulation.recording.wait_for` | `bool` | No | `false` | If `true`, simulation producer threads wait when recorder buffers are full. If `false`, recorder events can be dropped under backpressure. |
 | `simulation.recording.record_inputs` | `bool` | No | `false` | When `true`, input signal values are recorded alongside output signals in CSV and SQLite artifacts, including tunable parameters (which `start_values.csv` still identifies with FMI causality `parameter`). Fixed parameters without a time series remain metadata-only startup values. Input storage has 10 slots. With `wait_for: false`, input events can be dropped if recorder buffers fill; `wait_for: true` makes the producer wait instead. The bundled embrace config records inputs with `wait_for: true`. Overriding a recorded tunable parameter uses the existing daemon `set_override`/`clear_override` commands with an input target and `k=0, m=<absolute value>`; `at` supports deterministic time-specific overrides. |
@@ -170,19 +203,19 @@ Notes:
 
 | Key | Type | Required | Default | Notes |
 |---|---|---|---|---|
-| `simulation.snapshot.directory` | `string` | No | *unset* | Optional checkpoint root for the control daemon. When set, `snapshot` and `restore` paths must resolve inside it; the daemon rejects a path outside with `bad_value`. Paths are canonicalized first, so `..` and symlinks that escape the directory are rejected. An empty or absent value permits any path; the GUI then pre-fills Save paths under the system temporary directory. |
+| `simulation.snapshot.directory` | `string` | No | *unset* | Optional checkpoint root for the control daemon; a relative value resolves against the working directory. When set, `snapshot` and `restore` paths must resolve inside it; the daemon rejects a path outside with `bad_value`. Paths are canonicalized first, so `..` and symlinks that escape the directory are rejected. An empty or absent value permits any path; the GUI then pre-fills Save paths under the system temporary directory. |
 
 ### `simulation.log.*`
 
 | Key | Type | Required | Default | Notes |
 |---|---|---|---|---|
-| `simulation.log.file` | `string` | No | `simulation.working_dir/sim.log` | Base log file path (`[TIME]` supported). When omitted, log sinks use the working directory. |
+| `simulation.log.file` | `string` | No | `simulation.run_dir/sim.log` | Base log file path (`[TIME]` supported). When omitted, log sinks write under `simulation.run_dir`; an explicit relative value resolves against the working directory. |
 | `simulation.log.fmu` | `bool` | No | `false` | Enables FMU-level logging during instantiate/setup/step/terminate. Long multi-line FMU log messages are supported. |
 | `simulation.log.level_terminal` | `string` | No | `debug` | Overview tier console sink. Use for immediate human-readable progress while the simulation runs. |
 | `simulation.log.level_file` | `string` | No | `disable` | Overview tier plain text file sink. Uses `simulation.log.file` for the durable local summary log. |
 | `simulation.log.level_json` | `string` | No | `disable` | Deep-analysis tier JSON file sink. Uses `simulation.log.file + ".json"` for the full structured archive. |
 | `simulation.log.level_cutelog` | `string` | No | `disable` | Live navigation tier TCP sink. Uses `127.0.0.1:19996`. `disable` skips the sink. If the endpoint is unavailable, SSP4SIM logs a warning and continues without this sink. |
-| `simulation.log.start_values` | `string` | No | `start_values.csv` | Start-value log file name, resolved under `simulation.working_dir`. |
+| `simulation.log.start_values` | `string` | No | `simulation.run_dir/start_values.csv` | Start-value log file. An explicit relative value resolves against the working directory (not `simulation.run_dir`); an absolute value is used as given. |
 
 Logging level values are passed through Quill's `loglevel_from_string()`.
 OpenTelemetry is the distributed observability tier and is documented in
@@ -236,7 +269,7 @@ based on `simulation.log.file` and a JSON log based on
     "stop_time": 1.0,
     "timestep": 0.01,
     "tolerance": 1e-4,
-    "working_dir": "./wd/embrace",
+    "run_dir": "./wd/embrace",
     "recording": {
       "csv": {
         "enable": true

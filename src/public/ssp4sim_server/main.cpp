@@ -45,6 +45,8 @@ namespace
             << "Options:\n"
             << "  --config <path>   Simulation JSON configuration file (required).\n"
             << "  --socket <path>   AF_UNIX stream socket to listen on (required).\n"
+            << "  --working-dir <path>\n"
+            << "                    Base directory for config paths (default: process CWD).\n"
             << "  -h, --help        Show this help message and exit.\n"
             << "  -v, --version     Show the daemon version and exit.\n";
     }
@@ -53,6 +55,7 @@ namespace
     {
         std::string config_path;
         std::string socket_path;
+        std::string working_dir;
     };
 }
 
@@ -94,6 +97,16 @@ int main(int argc, char *argv[])
             options.socket_path = argv[++index];
             continue;
         }
+        if (argument == "--working-dir")
+        {
+            if (index + 1 >= argc)
+            {
+                std::cerr << "ssp4simd: --working-dir requires a path\n";
+                return 2;
+            }
+            options.working_dir = argv[++index];
+            continue;
+        }
 
         std::cerr << "ssp4simd: unknown argument '" << argument << "'\n";
         print_help(argv[0]);
@@ -109,7 +122,7 @@ int main(int argc, char *argv[])
 
     try
     {
-        ssp4simd::Daemon daemon(options.config_path);
+        ssp4simd::Daemon daemon(options.config_path, options.working_dir);
 
         // Installed after the daemon (and its runner) so this handler wins for
         // SIGINT/SIGTERM, and before the socket exists so a signal can always

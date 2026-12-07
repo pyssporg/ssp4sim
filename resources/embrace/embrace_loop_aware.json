@@ -6,7 +6,7 @@
         "stop_time": 2000,
         "timestep": 0.01,
         "tolerance": 1e-4,
-        "working_dir": "./wd/embrace_loop_aware",
+        "run_dir": "./wd/embrace_loop_aware",
         "executor": {
             "method": "la2",
             "thread_pool_workers": 5,

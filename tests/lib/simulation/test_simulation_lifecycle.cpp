@@ -87,7 +87,7 @@ namespace {
         config.csv.enable = false;
         config.sqlite.enable = false;
         config.ssp_path = ssp_dir.string();
-        config.working_dir = ssp4sim::tests::reference_ssp::project_root() / ".dynamic-harness" / "wd" / "sim_lifecycle_test";
+        config.run_dir = ssp4sim::tests::reference_ssp::project_root() / ".dynamic-harness" / "wd" / "sim_lifecycle_test";
         return config;
     }
 
@@ -184,7 +184,7 @@ namespace {
             {"stop_time", stop_time},
             {"timestep", timestep},
             {"tolerance", 1e-6},
-            {"working_dir", workdir.string()},
+            {"run_dir", workdir.string()},
             {"executor", {{"method", "jacobi"}, {"forward_derivatives", false}}},
             {"log", {{"fmu", false},
                      {"level_terminal", "disable"},

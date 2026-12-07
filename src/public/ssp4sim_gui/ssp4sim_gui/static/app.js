@@ -27,6 +27,9 @@ const state = {
   snapshotErrors: new Set(),
   snapshotPending: false,
   snapshotDefaultDir: '',
+  configPath: '',
+  workingDir: '',
+  version: '',
   lifecycleBusy: false,
   lifecycleIdlePromise: null,
   eventWaiters: null,
@@ -551,6 +554,11 @@ function updateControlUi() {
   const restoreButton = $('btn-restore-state');
   if (restoreButton) restoreButton.disabled = communicationBlocked || snapshotBusy;
 
+  const configButton = $('btn-open-config');
+  if (configButton) configButton.disabled = offline;
+  const configInput = $('config-path');
+  if (configInput) configInput.disabled = offline;
+
   const badge = $('state-badge');
   if (badge) {
     badge.classList.remove('running', 'paused', 'done', 'failed', 'completed', 'stopped');
@@ -1013,6 +1021,14 @@ function fillDefaultSnapshotPath() {
   const input = $('state-path');
   if (!input || input.value.trim()) return;
   input.value = defaultSnapshotPath();
+}
+
+function renderConfigPath() {
+  const node = $('config-current');
+  if (!node) return;
+  const text = state.workingDir ? `working dir: ${state.workingDir}` : '';
+  node.textContent = text;
+  node.title = text;
 }
 
 async function saveSnapshot() {
@@ -1495,6 +1511,34 @@ async function openRunPath(path, fallbackInfo) {
     void refreshRuns();
   } catch (err) {
     showToast(`open: ${errText(err)}`, true);
+  }
+}
+
+async function openConfig() {
+  if (state.offline) {
+    showToast('Opening a config is disabled in offline mode.', true);
+    return;
+  }
+  const input = $('config-path');
+  const path = String(input?.value ?? '').trim();
+  if (!path) {
+    showToast('Enter a config path first.', true);
+    return;
+  }
+  try {
+    const data = (await postJSON('/api/config', { path })) || {};
+    if (data.ok === false) {
+      showToast(`config: ${errText(data.error)}`, true);
+      return;
+    }
+    // The POST response mirrors the config payload but omits backend/version;
+    // keep the values already rendered so the header does not go stale.
+    applyConfig({ ...data, backend: data.backend ?? state.backend, version: data.version ?? state.version });
+    if (state.configPath) input.value = state.configPath;
+    log(`opened config ${state.configPath || path}`, 'ok');
+    void refreshState();
+  } catch (err) {
+    showToast(`config: ${errText(err)}`, true);
   }
 }
 
@@ -2200,6 +2244,7 @@ function applyConfig(config, health) {
     backend.name === 'offline';
 
   const version = (config && config.version) ?? (health && health.version);
+  state.version = version ? String(version) : '';
   const versionNode = $('version-text');
   if (versionNode) {
     versionNode.textContent = version ? (String(version).startsWith('v') ? String(version) : `v${version}`) : 'v—';
@@ -2223,6 +2268,10 @@ function applyConfig(config, health) {
       ? config.snapshot_default_dir
       : '';
   fillDefaultSnapshotPath();
+
+  if (config && typeof config.config_path === 'string') state.configPath = config.config_path;
+  if (config && typeof config.working_dir === 'string') state.workingDir = config.working_dir;
+  renderConfigPath();
 
   renderBackendUi();
   updateControlUi();
@@ -2344,6 +2393,14 @@ function wireUi() {
     if (evt.key === 'Enter') {
       evt.preventDefault();
       void saveSnapshot();
+    }
+  });
+
+  $('btn-open-config')?.addEventListener('click', () => void openConfig());
+  $('config-path')?.addEventListener('keydown', (evt) => {
+    if (evt.key === 'Enter') {
+      evt.preventDefault();
+      void openConfig();
     }
   });
 

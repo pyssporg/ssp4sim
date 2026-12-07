@@ -73,7 +73,7 @@ def build_config(
             "timestep": timestep,
             "tolerance": 1e-4,
             "speed": speed,
-            "working_dir": str(workdir),
+            "run_dir": str(workdir),
             "executor": {
                 "method": "jacobi",
                 "thread_pool_workers": 5,
@@ -121,6 +121,8 @@ class Daemon:
         ssd: str = "SystemStructure.ssd",
         csv_file: Path | None = None,
         snapshot_dir: Path | None = None,
+        working_dir: Path | None = None,
+        cwd: Path | None = None,
     ) -> None:
         config_path = build_config(
             workdir,
@@ -133,16 +135,18 @@ class Daemon:
             snapshot_dir=snapshot_dir,
         )
         self.workdir = workdir
+        self.working_dir = working_dir if working_dir is not None else workdir
         self.socket_path = socket_path
+        command = [str(SSP4SIMD)]
+        if working_dir is not None:
+            command += ["--working-dir", str(working_dir)]
+            config_arg = str(config_path.relative_to(working_dir))
+        else:
+            config_arg = str(config_path)
+        command += ["--config", config_arg, "--socket", str(socket_path)]
         self.process = subprocess.Popen(
-            [
-                str(SSP4SIMD),
-                "--config",
-                str(config_path),
-                "--socket",
-                str(socket_path),
-            ],
-            cwd=workdir,
+            command,
+            cwd=cwd if cwd is not None else workdir,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
@@ -1344,5 +1348,217 @@ def test_reset_installs_fresh_runner(tmp_path: Path) -> None:
             assert event["code"] == "ok", event
             assert event["bytes"] > 0, event
             assert after.exists()
+        finally:
+            instance.shutdown()
+
+
+def test_load_config_switches_config(daemon: Daemon, tmp_path: Path) -> None:
+    if not DAHLQUIST.exists():
+        pytest.skip(f"missing reference fixture: {DAHLQUIST}")
+
+    second_dir = tmp_path / "second"
+    second_config = build_config(
+        second_dir, fixture=DAHLQUIST, stop_time=0.2, speed=0.0
+    )
+    original_config = (daemon.workdir / "config.json").resolve()
+
+    response = daemon.response(
+        {"v": 1, "id": 901, "cmd": "load_config", "path": str(second_config)}
+    )
+    assert response["ok"], response
+    assert Path(response["config_path"]) == second_config.resolve(), response
+    assert Path(response["working_dir"]) == daemon.workdir.resolve(), response
+    assert response["state"] == "initialized", response
+
+    state = daemon.response({"v": 1, "id": 902, "cmd": "state"})
+    assert state["ok"], state
+    assert Path(state["config_path"]) == second_config.resolve(), state
+    assert Path(state["config_path"]) != original_config, state
+
+    # The switched runner uses the second config's run_dir/ssp.
+    assert daemon.response({"v": 1, "id": 903, "cmd": "start"})["ok"]
+    done = daemon.wait_event("done", timeout=30.0)
+    while done["result"] != "completed":
+        done = daemon.wait_event("done", timeout=30.0)
+    paths = [Path(artifact["path"]).resolve() for artifact in done["artifacts"]]
+    assert (second_dir / "result.csv").resolve() in paths, done
+
+
+def test_load_config_bad_path_keeps_runner(daemon: Daemon) -> None:
+    missing = daemon.workdir / "missing.json"
+    response = daemon.response(
+        {"v": 1, "id": 911, "cmd": "load_config", "path": str(missing)}
+    )
+    assert response["ok"] is False, response
+    assert "code" in response["error"], response
+
+    state = daemon.response({"v": 1, "id": 912, "cmd": "state"})
+    assert state["ok"], state
+    assert state["state"] == "initialized", state
+    assert Path(state["config_path"]) == (daemon.workdir / "config.json").resolve()
+
+
+def test_set_working_dir_then_relative_load_config(
+    daemon: Daemon, tmp_path: Path
+) -> None:
+    if not DAHLQUIST.exists():
+        pytest.skip(f"missing reference fixture: {DAHLQUIST}")
+
+    base = tmp_path / "base"
+    second_config = build_config(base, fixture=DAHLQUIST)
+    original_config = (daemon.workdir / "config.json").resolve()
+
+    moved = daemon.response(
+        {"v": 1, "id": 921, "cmd": "set_working_dir", "path": str(base)}
+    )
+    assert moved["ok"], moved
+    assert Path(moved["working_dir"]) == base.resolve(), moved
+    assert Path(moved["config_path"]) == original_config, moved
+
+    loaded = daemon.response(
+        {"v": 1, "id": 922, "cmd": "load_config", "path": "config.json"}
+    )
+    assert loaded["ok"], loaded
+    assert Path(loaded["config_path"]) == second_config.resolve(), loaded
+    assert Path(loaded["working_dir"]) == base.resolve(), loaded
+
+    state = daemon.response({"v": 1, "id": 923, "cmd": "state"})
+    assert Path(state["config_path"]) == second_config.resolve(), state
+    assert Path(state["working_dir"]) == base.resolve(), state
+
+
+def test_config_commands_rejected_while_active(daemon: Daemon) -> None:
+    assert daemon.response({"v": 1, "id": 931, "cmd": "start"})["ok"]
+    wait_state(daemon, lambda state: state["state"] == "running")
+
+    for index, request in enumerate(
+        (
+            {"cmd": "load_config", "path": str(daemon.workdir / "config.json")},
+            {"cmd": "set_working_dir", "path": str(daemon.workdir)},
+        )
+    ):
+        response = daemon.response({"v": 1, "id": 932 + index, **request})
+        assert response["ok"] is False, response
+        assert response["error"]["code"] == "bad_state", response
+
+    assert daemon.response({"v": 1, "id": 934, "cmd": "pause"})["ok"]
+    wait_state(daemon, lambda state: state["state"] == "paused")
+
+    for index, request in enumerate(
+        (
+            {"cmd": "load_config", "path": str(daemon.workdir / "config.json")},
+            {"cmd": "set_working_dir", "path": str(daemon.workdir)},
+        )
+    ):
+        response = daemon.response({"v": 1, "id": 935 + index, **request})
+        assert response["ok"] is False, response
+        assert response["error"]["code"] == "bad_state", response
+
+
+def test_relative_config_resolves_under_working_dir(tmp_path: Path) -> None:
+    if not DAHLQUIST.exists():
+        pytest.skip(f"missing reference fixture: {DAHLQUIST}")
+
+    base = tmp_path / "base"
+    workdir = base / "work"
+    # The process cwd is unrelated to BASE, so a relative --config only
+    # resolves if the daemon rebases it onto --working-dir.
+    other_cwd = tmp_path / "cwd"
+    other_cwd.mkdir()
+
+    with tempfile.TemporaryDirectory(prefix="ssp4simd-") as socket_dir:
+        socket_path = Path(socket_dir) / "s.sock"
+        instance = Daemon(
+            workdir,
+            socket_path,
+            stop_time=2.0,
+            timestep=0.01,
+            fixture=DAHLQUIST,
+            working_dir=base,
+            cwd=other_cwd,
+        )
+        try:
+            state = instance.response({"v": 1, "id": 950, "cmd": "state"})
+            assert Path(state["working_dir"]) == base.resolve(), state
+            assert (
+                Path(state["config_path"]) == (workdir / "config.json").resolve()
+            ), state
+
+            assert instance.response({"v": 1, "id": 951, "cmd": "start"})["ok"]
+            wait_state(instance, lambda value: value["state"] == "running")
+        finally:
+            instance.shutdown()
+
+
+def test_relative_snapshot_and_restore_resolve_under_working_dir(
+    tmp_path: Path,
+) -> None:
+    if not DAHLQUIST.exists():
+        pytest.skip(f"missing reference fixture: {DAHLQUIST}")
+
+    base = tmp_path / "base"
+    workdir = base / "work"
+    snaps = base / "snaps"
+    snaps.mkdir(parents=True)
+    inside = snaps / "inside.snap"
+
+    with tempfile.TemporaryDirectory(prefix="ssp4simd-") as socket_dir:
+        socket_path = Path(socket_dir) / "s.sock"
+        instance = Daemon(
+            workdir,
+            socket_path,
+            stop_time=2.0,
+            timestep=0.01,
+            fixture=DAHLQUIST,
+            csv_file=tmp_path / "relative.csv",
+            snapshot_dir=snaps,
+            working_dir=base,
+            cwd=tmp_path,
+        )
+        try:
+            assert instance.response({"v": 1, "id": 960, "cmd": "start"})["ok"]
+            wait_state(instance, lambda value: value["state"] == "running")
+
+            # Relative request path resolves under BASE and is inside the
+            # configured snapshot directory.
+            response = instance.response(
+                {"v": 1, "id": 961, "cmd": "snapshot", "path": "snaps/inside.snap"}
+            )
+            assert response["ok"] and response["accepted"], response
+            event = instance.wait_event("snapshot", timeout=15.0)
+            assert event["ok"], event
+            assert Path(event["path"]) == inside.resolve(), event
+            assert inside.exists()
+
+            # Relative to BASE but outside the snapshot directory: rejected by
+            # the containment check on the resolved path.
+            outside = instance.response(
+                {"v": 1, "id": 962, "cmd": "snapshot", "path": "outside.snap"}
+            )
+            assert outside["ok"] is False, outside
+            assert outside["error"]["code"] == "bad_value", outside
+
+            assert instance.response({"v": 1, "id": 963, "cmd": "stop"})["ok"]
+            done = instance.wait_event("done")
+            while done["result"] != "stopped":
+                done = instance.wait_event("done")
+
+            assert instance.response({"v": 1, "id": 964, "cmd": "reset"})["ok"]
+            reset = instance.wait_lifecycle("reset")
+            assert reset["state"] == "initialized", reset
+
+            restore = instance.response(
+                {
+                    "v": 1,
+                    "id": 965,
+                    "cmd": "restore",
+                    "path": "snaps/inside.snap",
+                    "start": False,
+                },
+                timeout=30.0,
+            )
+            assert restore["ok"] and restore["accepted"], restore
+            lifecycle = instance.wait_lifecycle("restore")
+            assert lifecycle["state"] == "initialized", lifecycle
         finally:
             instance.shutdown()

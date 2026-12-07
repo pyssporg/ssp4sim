@@ -148,9 +148,40 @@ namespace ssp4simd
         }
     }
 
-    Daemon::Daemon(std::string config_path)
+    std::filesystem::path Daemon::resolve_request_path(
+        const std::string &path) const
     {
-        auto config = ssp4sim::SharedConfig::from_file(config_path);
+        std::filesystem::path resolved(path);
+        if (resolved.is_relative())
+        {
+            resolved = working_dir_ / resolved;
+        }
+        return std::filesystem::weakly_canonical(resolved);
+    }
+
+    Daemon::Daemon(std::string config_path,
+                   std::filesystem::path working_dir)
+        : config_path_(std::move(config_path))
+    {
+        if (working_dir.empty())
+        {
+            working_dir_ = std::filesystem::current_path();
+        }
+        else
+        {
+            working_dir_ = std::filesystem::weakly_canonical(working_dir);
+        }
+
+        // Resolve the config file against the working directory before
+        // loading, so a relative `--config` is working-dir-relative.
+        std::filesystem::path config_file(config_path_);
+        if (config_file.is_relative())
+        {
+            config_file = working_dir_ / config_file;
+        }
+        config_path_ = std::filesystem::weakly_canonical(config_file).string();
+
+        auto config = ssp4sim::SharedConfig::from_file(config_path_, working_dir_);
         if (config.snapshot_dir)
         {
             snapshot_dir_ =
@@ -164,7 +195,9 @@ namespace ssp4simd
     }
 
     Daemon::Daemon(Daemon &&other) noexcept
-        : snapshot_dir_(std::move(other.snapshot_dir_)),
+        : config_path_(std::move(other.config_path_)),
+          working_dir_(std::move(other.working_dir_)),
+          snapshot_dir_(std::move(other.snapshot_dir_)),
           runner_(std::move(other.runner_)),
           snapshot_requests_(std::move(other.snapshot_requests_)),
           snapshot_completions_(std::move(other.snapshot_completions_)),
@@ -258,6 +291,14 @@ namespace ssp4simd
             {
                 return do_state(id);
             }
+            if (command == "load_config")
+            {
+                return do_load_config(id, request);
+            }
+            if (command == "set_working_dir")
+            {
+                return do_set_working_dir(id, request);
+            }
             if (command == "start")
             {
                 runner_->start();
@@ -336,8 +377,8 @@ namespace ssp4simd
                     return make_error(id, "bad_value",
                                       "\"path\" must be a non-empty string");
                 }
-                const std::filesystem::path path(
-                    request["path"].get<std::string>());
+                const std::filesystem::path path =
+                    resolve_request_path(request["path"].get<std::string>());
                 if (snapshot_dir_ && !path_is_within(*snapshot_dir_, path))
                 {
                     return make_error(
@@ -403,6 +444,124 @@ namespace ssp4simd
         response["speed"] = info.speed;
         response["session_id"] = info.session_id;
         response["artifacts"] = artifacts_json(info.artifacts);
+        response["working_dir"] = working_dir_.string();
+        response["config_path"] = config_path_;
+        return response;
+    }
+
+    json Daemon::do_load_config(const json &id, const json &request)
+    {
+        if (lifecycle_busy_)
+        {
+            return make_error(id, "server_busy",
+                              "a lifecycle operation is in progress");
+        }
+
+        std::string path;
+        if (!get_string_field(request, "path", path))
+        {
+            return make_error(id, "bad_value",
+                              "\"path\" must be a non-empty string");
+        }
+
+        const ssp4sim::RunState state = runner_->info().state;
+        if (state == ssp4sim::RunState::Running ||
+            state == ssp4sim::RunState::Paused)
+        {
+            return make_error(
+                id, "bad_state",
+                "cannot load a configuration while a run is active");
+        }
+
+        // Relative request paths are working-dir-relative, matching snapshot
+        // and restore.
+        const std::filesystem::path config_path = resolve_request_path(path);
+
+        // Build and initialize the replacement before swapping, so a parse or
+        // init failure leaves the current runner untouched.
+        auto config =
+            ssp4sim::SharedConfig::from_file(config_path, working_dir_);
+        std::optional<std::filesystem::path> new_snapshot_dir;
+        if (config.snapshot_dir)
+        {
+            new_snapshot_dir =
+                std::filesystem::weakly_canonical(*config.snapshot_dir);
+        }
+        auto new_runner =
+            std::make_unique<ssp4sim::Simulator>(std::move(config));
+        new_runner->init();
+        const auto new_info = new_runner->info();
+
+        runner_ = std::move(new_runner);
+        config_path_ = config_path.string();
+        snapshot_dir_ = std::move(new_snapshot_dir);
+        reset_monitor_baseline(new_info);
+
+        json response = make_ok(id);
+        response["config_path"] = config_path_;
+        response["working_dir"] = working_dir_.string();
+        response["state"] = state_to_string(new_info.state);
+        return response;
+    }
+
+    json Daemon::do_set_working_dir(const json &id, const json &request)
+    {
+        if (lifecycle_busy_)
+        {
+            return make_error(id, "server_busy",
+                              "a lifecycle operation is in progress");
+        }
+
+        std::string path;
+        if (!get_string_field(request, "path", path))
+        {
+            return make_error(id, "bad_value",
+                              "\"path\" must be a non-empty string");
+        }
+
+        const ssp4sim::RunState state = runner_->info().state;
+        if (state == ssp4sim::RunState::Running ||
+            state == ssp4sim::RunState::Paused)
+        {
+            return make_error(
+                id, "bad_state",
+                "cannot change the working directory while a run is active");
+        }
+
+        std::error_code error;
+        const std::filesystem::path new_dir =
+            std::filesystem::weakly_canonical(
+                std::filesystem::path(path), error);
+        if (error || !std::filesystem::is_directory(new_dir, error) || error)
+        {
+            return make_error(id, "bad_value",
+                              "\"path\" must be an existing directory");
+        }
+
+        // Rebuild the runner against the new base before committing anything,
+        // so a failure leaves the old runner and base intact.
+        auto config =
+            ssp4sim::SharedConfig::from_file(config_path_, new_dir);
+        std::optional<std::filesystem::path> new_snapshot_dir;
+        if (config.snapshot_dir)
+        {
+            new_snapshot_dir =
+                std::filesystem::weakly_canonical(*config.snapshot_dir);
+        }
+        auto new_runner =
+            std::make_unique<ssp4sim::Simulator>(std::move(config));
+        new_runner->init();
+        const auto new_info = new_runner->info();
+
+        working_dir_ = new_dir;
+        runner_ = std::move(new_runner);
+        snapshot_dir_ = std::move(new_snapshot_dir);
+        reset_monitor_baseline(new_info);
+
+        json response = make_ok(id);
+        response["working_dir"] = working_dir_.string();
+        response["config_path"] = config_path_;
+        response["state"] = state_to_string(new_info.state);
         return response;
     }
 
@@ -427,8 +586,8 @@ namespace ssp4simd
             return make_error(id, "bad_value",
                               "\"path\" must be a non-empty string");
         }
-        const std::filesystem::path snapshot_path(
-            request["path"].get<std::string>());
+        const std::filesystem::path snapshot_path =
+            resolve_request_path(request["path"].get<std::string>());
         if (snapshot_dir_ && !path_is_within(*snapshot_dir_, snapshot_path))
         {
             return make_error(id, "bad_value",

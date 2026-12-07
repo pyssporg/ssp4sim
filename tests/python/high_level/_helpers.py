@@ -146,7 +146,7 @@ def write_reference_config(
     simulation["stop_time"] = 1.0
     simulation["timestep"] = 0.001
     simulation["tolerance"] = 1e-4
-    simulation["working_dir"] = str(workdir)
+    simulation["run_dir"] = str(workdir)
 
     if initialization_method is not None:
         initialization: dict[str, Any] = {"method": initialization_method}
