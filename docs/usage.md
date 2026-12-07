@@ -40,17 +40,22 @@ configuration key reference is in [Configuration](configuration.md).
 
 `ssp4sim-gui` is a separate local web frontend for the control daemon and for
 CSV/SQLite result files. It does not replace `sim_app` and is not built by
-CMake. Neither the engine build nor the `pyssp4sim` install provides it: install
-this package and its FastAPI/uvicorn dependencies, or run it from the source
-tree with `PYTHONPATH=src/public/ssp4sim_gui python -m ssp4sim_gui`. See
-[GUI install and run](gui.md#install-and-run).
+CMake. Each release publishes a GUI wheel that depends on the exact matching
+engine wheel, so one install provides the GUI, `pyssp4sim`, and `ssp4simd`:
 
 ```bash
-pip install -e src/public/ssp4sim_gui
+pip install \
+  https://github.com/pyssporg/ssp4sim/releases/download/vX.Y.Z/ssp4sim_gui-X.Y.Z-py3-none-any.whl
 ssp4sim-gui --run ./resources/embrace/embrace.json   # private daemon, one run
 ssp4sim-gui --daemon-socket /tmp/ssp4sim.sock --results-dir ./wd
 ssp4sim-gui --offline --results-dir ./wd        # existing results only
 ```
+
+The direct-URL dependency needs network access; install both downloaded wheels
+locally when offline. From a source checkout, install the package editable with
+`pip install -e src/public/ssp4sim_gui`, or run it with
+`PYTHONPATH=src/public/ssp4sim_gui python -m ssp4sim_gui`. See
+[GUI install and run](gui.md#install-and-run).
 
 `--run` spawns a private `ssp4simd` and stops it on exit. The daemon loads the
 config and stays `initialized`; press **Start** in the GUI to run it.

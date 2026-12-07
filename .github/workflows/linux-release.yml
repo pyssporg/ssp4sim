@@ -34,10 +34,10 @@ jobs:
           ./resources/containers/run_ubuntu22_gcc13_container.sh -- \
             cmake --build build_cont --config Release
 
-      - name: Verify Python API artifact exists
+      - name: Verify Python API and daemon artifacts exist
         run: |
           ./resources/containers/run_ubuntu22_gcc13_container.sh -- \
-            ls -l build_cont/src/public/python_api/pyssp4sim
+            ls -l build_cont/src/public/python_api/pyssp4sim build_cont/src/public/ssp4sim_server/ssp4simd
 
       - name: Run tests
         run: |
@@ -48,6 +48,11 @@ jobs:
         run: |
           ./resources/containers/run_ubuntu22_gcc13_container.sh -- \
             cmake --install build_cont --prefix dist/ssp4sim
+
+      - name: Verify staged daemon exists
+        run: |
+          ./resources/containers/run_ubuntu22_gcc13_container.sh -- \
+            ls -l dist/ssp4sim/bin/ssp4simd
 
 
       # TODO: break out into release script for reuse 
@@ -61,6 +66,7 @@ jobs:
             --env GITHUB_REF_NAME \
             -- \
             /bin/bash -lc '
+              set -euo pipefail
               if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
                 WHEEL_VERSION="${GITHUB_REF_NAME#v}"
               else
@@ -74,6 +80,8 @@ jobs:
                 cp -f resources/scripts/release/setup_release.py.template "${WHEEL_BUILD_DIR}/setup_release.py"
                 sed -i "s|__WHEEL_VERSION__|${VERSION}|g" "${WHEEL_BUILD_DIR}/setup_release.py"
                 cp -r dist/ssp4sim/python/pyssp4sim "${WHEEL_BUILD_DIR}/pyssp4sim"
+                cp -f dist/ssp4sim/bin/ssp4simd "${WHEEL_BUILD_DIR}/ssp4simd"
+                chmod +x "${WHEEL_BUILD_DIR}/ssp4simd"
 
                 (
                   cd "${WHEEL_BUILD_DIR}"
@@ -83,6 +91,24 @@ jobs:
                 )
                 rm -rf "${WHEEL_BUILD_DIR}"
               done
+
+              if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+                MAIN_WHEEL="$(ls -1 "${DIST_DIR}/pyssp4sim-${WHEEL_VERSION}-"*.whl | head -n 1)"
+                MAIN_WHEEL_NAME="$(basename "${MAIN_WHEEL}")"
+                ENGINE_REQUIREMENT="pyssp4sim @ https://github.com/pyssporg/ssp4sim/releases/download/${GITHUB_REF_NAME}/${MAIN_WHEEL_NAME} ; sys_platform == \"linux\" and platform_machine == \"x86_64\""
+
+                GUI_BUILD_DIR="$(mktemp -d /tmp/ssp4sim-gui-wheel.XXXXXX)"
+                cp -f resources/scripts/release/setup_gui_release.py.template "${GUI_BUILD_DIR}/setup_gui_release.py"
+                sed -i "s|__WHEEL_VERSION__|${WHEEL_VERSION}|g" "${GUI_BUILD_DIR}/setup_gui_release.py"
+                sed -i "s|__ENGINE_REQUIREMENT__|${ENGINE_REQUIREMENT}|g" "${GUI_BUILD_DIR}/setup_gui_release.py"
+                cp -r src/public/ssp4sim_gui/ssp4sim_gui "${GUI_BUILD_DIR}/ssp4sim_gui"
+
+                (
+                  cd "${GUI_BUILD_DIR}"
+                  python3 setup_gui_release.py bdist_wheel --dist-dir "${DIST_DIR}"
+                )
+                rm -rf "${GUI_BUILD_DIR}"
+              fi
             '
       # TODO: break out into release script for reuse 
       - name: Create release metadata and package
@@ -118,7 +144,7 @@ jobs:
 
               (
                 cd dist
-                sha256sum "${PACKAGE_BASE}.tar.gz" "${PACKAGE_ALIAS}" pyssp4sim-*.whl > SHA256SUMS
+                sha256sum "${PACKAGE_BASE}.tar.gz" "${PACKAGE_ALIAS}" *.whl > SHA256SUMS
               )
             '
 

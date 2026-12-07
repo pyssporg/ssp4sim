@@ -2,14 +2,14 @@
 id: INFO-032
 type: info
 title: Deployment Topology
-summary: Release tarball layout, install paths, container image, and runtime environment for SSP4SIM
+summary: Release tarball layout, engine and GUI wheel install paths, container image, and runtime environment for SSP4SIM
 date: 2026-11-11
 status: current
 ---
 
 # Deployment Topology
 
-The product ships as a Linux tarball plus a Python wheel and runs from a filesystem tree.
+The product ships as a Linux tarball plus an engine wheel and a GUI wheel and runs from a filesystem tree.
 
 - **Release tarball layout** (`ssp4sim-linux-x86_64-<version>/`):
   - `bin/sim_app` — CLI binary.
@@ -22,7 +22,7 @@ The product ships as a Linux tarball plus a Python wheel and runs from a filesys
 - **Install paths:**
   - System-wide: extract tarball to `/opt/ssp4sim/` or `/usr/local/`.
   - User-local: extract to `~/.local/ssp4sim/`.
-  - Python: install the wheel with pip.
+  - Python: install the engine wheel with pip; it installs `ssp4simd` on `PATH`. The GUI wheel pulls that exact engine wheel in the same command.
   - From source: build with CMake presets and use the build output directly.
 - **Container image:** built from `containers/ubuntu22-gcc13/Containerfile`; container build commands are in the build docs.
 - **Runtime environment:**

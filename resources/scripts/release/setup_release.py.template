@@ -1,4 +1,7 @@
+import os
+
 from setuptools import setup
+from distutils.command.build_scripts import build_scripts as _build_scripts
 from wheel.bdist_wheel import bdist_wheel as _bdist_wheel
 
 
@@ -12,6 +15,19 @@ class _BinaryWheel(_bdist_wheel):
         return ("cp39", "abi3", plat)
 
 
+class _CopyScripts(_build_scripts):
+    # Copy the daemon binary verbatim; the default build_scripts tries to parse
+    # every ``scripts`` entry as Python source and rejects the ELF executable.
+    def copy_scripts(self):
+        self.mkpath(self.build_dir)
+        outfiles = []
+        for script in self.scripts:
+            outfile = os.path.join(self.build_dir, os.path.basename(script))
+            self.copy_file(script, outfile)
+            outfiles.append(outfile)
+        return outfiles, outfiles
+
+
 setup(
     name="pyssp4sim",
     version="__WHEEL_VERSION__",
@@ -19,5 +35,6 @@ setup(
     include_package_data=True,
     package_data={"pyssp4sim": ["*.so", "*.pyd", "*.dll", "*.dylib"]},
     entry_points={"console_scripts": ["pyssp4sim=pyssp4sim.cli:main"]},
-    cmdclass={"bdist_wheel": _BinaryWheel},
+    scripts=["ssp4simd"],
+    cmdclass={"bdist_wheel": _BinaryWheel, "build_scripts": _CopyScripts},
 )

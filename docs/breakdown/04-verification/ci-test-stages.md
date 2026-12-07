@@ -22,7 +22,7 @@ Three CI stages run on GitHub Actions; each compiles its targets, runs its tests
   - Budget under 15 minutes; gate: all tests pass, documented xfails excluded.
 - **Release validation** (tag push):
   - Runs the full merge-gate suite.
-  - Validates packaging (tarball and wheel) and smokes the packaged artifacts.
+  - Validates packaging (tarball and wheels) and smokes the packaged artifacts.
   - Gate: all tests pass plus packaging verification.
 - **Canonical runner:** CTest drives the C++ tests; the Python suite runs under pytest.
 - **Container:** the pipeline image is built from `containers/ubuntu22-gcc13/Containerfile`.

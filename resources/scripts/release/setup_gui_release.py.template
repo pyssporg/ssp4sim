@@ -1,0 +1,17 @@
+from setuptools import find_packages, setup
+
+
+setup(
+    name="ssp4sim-gui",
+    version="__WHEEL_VERSION__",
+    packages=find_packages(include=["ssp4sim_gui*"]),
+    include_package_data=True,
+    package_data={"ssp4sim_gui": ["static/*"]},
+    install_requires=[
+        '__ENGINE_REQUIREMENT__',
+        "fastapi>=0.110,<1",
+        "uvicorn>=0.29,<1",
+    ],
+    entry_points={"console_scripts": ["ssp4sim-gui=ssp4sim_gui.cli:main"]},
+    python_requires=">=3.9",
+)

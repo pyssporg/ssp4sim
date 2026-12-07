@@ -58,8 +58,9 @@ sim.init()
 sim.simulate()
 ```
 
-Or start a one-off daemon-backed GUI run (the GUI is a separate package:
-`pip install -e src/public/ssp4sim_gui`, or see
+Or start a one-off daemon-backed GUI run. The GUI is a separate package with its
+own release wheel, which installs the matching engine wheel and `ssp4simd`; a
+source checkout uses `pip install -e src/public/ssp4sim_gui` (see
 [GUI](docs/gui.md#install-and-run)):
 
 ```bash

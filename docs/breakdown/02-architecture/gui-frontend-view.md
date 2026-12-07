@@ -15,7 +15,7 @@ The architect or operator deciding whether a GUI belongs to the engine uses this
 
 ---
 
-`ssp4sim-gui` is a Python package (`src/public/ssp4sim_gui/`, distribution `ssp4sim-gui`) outside `libssp4sim`: not CMake-built, no `pyssp4sim` import, no C++ linkage; the engine opens no network listener (`CON-001`).
+`ssp4sim-gui` is a Python package (`src/public/ssp4sim_gui/`, distribution `ssp4sim-gui`) outside `libssp4sim`: not CMake-built, no `pyssp4sim` import, no C++ linkage; the engine opens no network listener (`CON-001`). It releases as `ssp4sim_gui-<tag>-py3-none-any.whl` in lockstep with the engine tag, with an install-time dependency on the exact `pyssp4sim` wheel that also installs `ssp4simd`; that dependency changes no runtime import.
 
 Control: browser --HTTP+SSE--> FastAPI app (loopback only, no auth) --`EngineBackend`--> `ssp4simd` over NDJSON/AF_UNIX; backends are `daemon` and `offline`; the daemon is always built.
 

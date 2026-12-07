@@ -9,7 +9,8 @@ prebuilt binaries and a Python wheel to other developers.
 
 Release artifact format (same tag/SHA):
 - `ssp4sim-linux-x86_64-<version>.tar.gz`
-- `pyssp4sim-<version>-*.whl`
+- `pyssp4sim-<version>-cp39-abi3-linux_x86_64.whl`
+- `ssp4sim_gui-<version>-py3-none-any.whl`
 - `ssp4sim-linux-x86_64-latest.tar.gz` (alias)
 - `pyssp4sim-0.0.0.dev0-cp39-abi3-linux_x86_64.whl` (alias)
 
@@ -59,7 +60,8 @@ Install rules are defined in:
 
 The workflow creates:
 - `dist/ssp4sim-linux-x86_64-<version>.tar.gz`
-- `dist/pyssp4sim-<version>-*.whl`
+- `dist/pyssp4sim-<version>-cp39-abi3-linux_x86_64.whl`
+- `dist/ssp4sim_gui-<version>-py3-none-any.whl` (release tags only)
 - `dist/ssp4sim-linux-x86_64-latest.tar.gz`
 - `dist/pyssp4sim-0.0.0.dev0-cp39-abi3-linux_x86_64.whl`
 - `dist/SHA256SUMS`
@@ -71,16 +73,18 @@ The workflow creates:
 
 ## Stage 5: Publish artifacts
 
-On push tags matching `v*`, the workflow publishes versioned assets, tarball alias, wheel alias, and checksum file to GitHub Releases.
+On push tags matching `v*`, the workflow publishes the versioned tarball and both wheels, the tarball and wheel aliases, and the checksum file to GitHub Releases; there is no PyPI publication.
 
 For manual runs (`workflow_dispatch`), artifacts are uploaded to the workflow run as build artifacts.
 
 ## Stage 6: Developer consumption
 
-Use the release tarball and wheel the same way described in [Installation](installation.md)
-and [Usage](usage.md). The release assets expose `bin/sim_app`,
-`bin/ssp4simd`, and `pyssp4sim`; the install and run commands are documented
-there.
+Use the release tarball and wheels the same way described in
+[Installation](installation.md) and [Usage](usage.md). The tarball exposes
+`bin/sim_app`, `bin/ssp4simd`, and `pyssp4sim`; the main wheel also installs
+`ssp4simd` on `PATH`, and the GUI wheel depends on that exact main wheel.
+Direct-URL installs need network access; offline or air-gapped users use the
+tarball or install both downloaded wheels locally.
 
 ## Local Release Parity
 

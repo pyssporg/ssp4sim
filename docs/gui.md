@@ -39,12 +39,23 @@ newline-delimited JSON over an `AF_UNIX` stream (see
 ## Install And Run
 
 The GUI is a standalone Python package; it is not built by CMake and does not
-import `pyssp4sim`. Building the C++ code or installing `pyssp4sim` does not
-provide it: install this package (or put it on `PYTHONPATH`), and make sure its
-runtime dependencies, FastAPI and uvicorn, are installed. Do not `pip install`
-the repository root.
+import `pyssp4sim` at runtime. Each release tag publishes
+`ssp4sim_gui-X.Y.Z-py3-none-any.whl`, whose install-time dependency is the exact
+main wheel for that tag, so one command installs the GUI, `pyssp4sim`, and
+`ssp4simd`:
 
-From the repository root:
+```bash
+pip install \
+  https://github.com/pyssporg/ssp4sim/releases/download/vX.Y.Z/ssp4sim_gui-X.Y.Z-py3-none-any.whl
+```
+
+The GUI release version matches the engine tag. The direct-URL dependency needs
+network access to fetch the engine wheel from GitHub Releases; offline or
+air-gapped users install both downloaded wheels locally, or use the tarball.
+
+From a source checkout, install the package in editable mode instead; this
+stays valid and needs no released wheels. Do not `pip install` the repository
+root:
 
 ```bash
 python3 -m venv .venv-gui
@@ -52,23 +63,24 @@ python3 -m venv .venv-gui
 pip install -e src/public/ssp4sim_gui
 ```
 
-This installs the `ssp4sim-gui` command and its dependencies. Without installing
-the package, run it from the source tree as a module; FastAPI and uvicorn must
-already be available:
+The editable install provides the `ssp4sim-gui` command and its dependencies.
+Without installing the package, run it from the source tree as a module;
+FastAPI and uvicorn must already be available:
 
 ```bash
 PYTHONPATH=src/public/ssp4sim_gui python -m ssp4sim_gui \
   --run ./resources/embrace/embrace.json
 ```
 
-Build the engine first (`cmake --build build`) so `ssp4simd` exists. `--run`
-finds `build/src/public/ssp4sim_server/ssp4simd` automatically; otherwise it
-uses `--daemon`, `$SSP4SIM_DAEMON`, or `ssp4simd` on `PATH`. The private daemon
+When running from source, build the engine first (`cmake --build build`) so
+`ssp4simd` exists; the released wheels install it on `PATH`. `--run` finds
+`build/src/public/ssp4sim_server/ssp4simd` automatically; otherwise it uses
+`--daemon`, `$SSP4SIM_DAEMON`, or `ssp4simd` on `PATH`. The private daemon
 inherits the GUI's working directory, so relative `ssp`/`working_dir` paths in
 the config resolve as if you launched the daemon from where you launched
 `ssp4sim-gui`.
 
-Start the daemon, then the GUI:
+From source, start the daemon, then the GUI:
 
 ```bash
 ./build/src/public/ssp4sim_server/ssp4simd \

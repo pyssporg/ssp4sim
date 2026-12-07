@@ -7,14 +7,16 @@ library itself. For source builds, use [Build From Source](build_from_source.md)
 
 ## Install Linux Release Binaries
 
-Tagged releases (`v*`) publish dual artifacts:
+Tagged releases (`v*`) publish:
 
 - Linux bundle: `ssp4sim-linux-x86_64-vX.Y.Z.tar.gz`
-- Python wheel: `pyssp4sim-X.Y.Z-*.whl`
+- Python wheel: `pyssp4sim-X.Y.Z-cp39-abi3-linux_x86_64.whl`
+- GUI wheel: `ssp4sim_gui-X.Y.Z-py3-none-any.whl`
 - Linux alias: `ssp4sim-linux-x86_64-latest.tar.gz`
 - Wheel alias: `pyssp4sim-0.0.0.dev0-cp39-abi3-linux_x86_64.whl`
 
-The Linux tarball is produced by `cmake --install`. The install rules contribute:
+Artifacts are published on GitHub Releases only; there is no PyPI package. The
+Linux tarball is produced by `cmake --install`. The install rules contribute:
 
 - `bin/sim_app`
 - `bin/ssp4simd` (local control daemon)
@@ -77,7 +79,9 @@ pip install \
   https://github.com/pyssporg/ssp4sim/releases/latest/download/pyssp4sim-0.0.0.dev0-cp39-abi3-linux_x86_64.whl
 ```
 
-This alias wheel uses a constant version and can be cached by `pip`. For upgrades, use:
+The wheel bundles the control daemon and installs `ssp4simd` on `PATH`; a
+headless install needs only this wheel. The `0.0.0.dev0` alias uses a constant
+version and can be cached by `pip`. For upgrades, use:
 
 ```bash
 pip install --upgrade --force-reinstall --no-cache-dir \
@@ -89,6 +93,20 @@ Verify the package imports:
 ```bash
 python -c "import pyssp4sim; print(pyssp4sim)"
 ```
+
+## Install GUI From Release Wheel
+
+```bash
+pip install \
+  https://github.com/pyssporg/ssp4sim/releases/download/vX.Y.Z/ssp4sim_gui-X.Y.Z-py3-none-any.whl
+```
+
+This installs the GUI, `pyssp4sim`, and `ssp4simd`. The GUI wheel hard-depends
+on the exact main wheel for its tag through a direct GitHub release URL, e.g.
+`pyssp4sim @ https://github.com/pyssporg/ssp4sim/releases/download/vX.Y.Z/pyssp4sim-X.Y.Z-cp39-abi3-linux_x86_64.whl ; sys_platform == "linux" and platform_machine == "x86_64"`.
+The dependency needs network access, or install both downloaded wheels locally. The GUI release
+version matches the engine tag and the GUI still does not import `pyssp4sim` at
+runtime; it talks to `ssp4simd` and reads CSV/SQLite results. See [GUI](gui.md).
 
 Python usage details are in [Usage](usage.md). For source development setup and
 build commands, continue with [Development Guide](development.md).
