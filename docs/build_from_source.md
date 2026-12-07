@@ -191,7 +191,7 @@ The CLI, NDJSON protocol, and client example are in
 
 Use the same Python version for CMake and `pip`. The Python API requires a
 Release build. The package version is the static `version` in
-`src/public/python_api/pyproject.toml` (currently `0.4.0`; it is not derived from
+`src/public/python_api/pyproject.toml` (currently `0.4.1`; it is not derived from
 Git tags), and the native module targets the CPython Limited API
 (`Py_LIMITED_API=0x03090000`) to produce an `abi3` extension.
 

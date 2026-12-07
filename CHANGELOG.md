@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-07
+
+### Added
+
+- `ssp4sim-gui` is released as its own pure-Python wheel
+  (`ssp4sim_gui-0.4.1-py3-none-any.whl`). It hard-depends on the matching
+  `pyssp4sim` wheel through a direct GitHub release URL, so one `pip install`
+  of the GUI wheel provides the GUI, the engine, and the daemon.
+- The `pyssp4sim` wheel bundles `ssp4simd` and installs it on `PATH`; the GUI
+  finds it through the existing `--daemon`/`$SSP4SIM_DAEMON`/`PATH` lookup.
+
+### Changed
+
+- The GUI release version matches the engine release tag, and
+  `ssp4sim_gui.__version__` is read from the installed distribution metadata
+  instead of a second version literal.
+
 ## [0.4.0] - 2026-12-02
 
 ### Added
