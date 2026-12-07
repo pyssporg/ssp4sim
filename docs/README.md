@@ -17,8 +17,10 @@ This page indexes the SSP4SIM documentation. See [breakdown/README.md](breakdown
 
 ## Usage
 
-- [Usage](usage.md) — CLI and Python invocation, example configs, output formats
+- [Usage](usage.md) — CLI and Python invocation, example configs
 - [GUI](gui.md) — separate local web control panel and result viewer
+- [Daemon Interface](daemon-interface.md) — external control channel; independent of the GUI
+- [Result Artifacts](result-artifacts.md) — core-owned CSV, SQLite, and future telemetry contract referenced by the daemon
 - [Configuration](configuration.md) — JSON key reference, types, defaults
 - [Choosing an Executor Algorithm](executor_choice.md) — what each executor does and how to pick one
 - [Logging](logging_guidlines.md) — levels, hot-path guidance, sink setup

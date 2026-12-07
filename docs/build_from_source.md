@@ -183,9 +183,11 @@ Unix domain socket path (both required):
   --socket /tmp/ssp4sim.sock
 ```
 
-The CLI, NDJSON protocol, and client example are in
-[Control Daemon](usage.md#control-daemon). The daemon links the same
-`ssp4sim_lib` as `sim_app`; it adds no network listener.
+The CLI is in [Control Daemon](usage.md#control-daemon); the NDJSON protocol and
+client example are in [Daemon Interface](daemon-interface.md), and the
+core-owned result-artifact contract is in
+[Result Artifacts](result-artifacts.md). The daemon links the same `ssp4sim_lib`
+as `sim_app`; it adds no network listener.
 
 ## Build Python API (Editable Install)
 

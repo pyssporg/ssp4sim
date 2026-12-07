@@ -6,8 +6,9 @@ This document describes how `ssp4sim` builds and consumes the input JSON configu
 
 For CLI and Python invocation examples, see [Usage](usage.md). The `ssp4simd`
 daemon consumes the same JSON file; its `--config` and `--socket` flags are
-documented in [Control Daemon](usage.md#control-daemon). `simulation.speed` is
-the startup pace and can be changed at runtime with `set_speed()`.
+documented in [Control Daemon](usage.md#control-daemon), and its protocol and
+artifact contract in [Daemon Interface](daemon-interface.md). `simulation.speed`
+is the startup pace and can be changed at runtime with `set_speed()`.
 
 ## How Configuration Is Built Up
 

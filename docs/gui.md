@@ -9,6 +9,11 @@ The engine keeps no GUI, no network listener, and no result-streaming path.
 The boundary is recorded in the breakdown as
 [INFO-044](breakdown/02-architecture/gui-frontend-view.md).
 
+For other applications that integrate with the daemon instead of using the
+browser, the supported surfaces are the daemon control channel and the result
+artifacts; see [Daemon Interface](daemon-interface.md). The GUI's own HTTP/SSE
+API is an adapter for its browser frontend, not the external contract.
+
 The visual language follows
 [sequence_extensions](https://github.com/pyssporg/sequence_extensions) (MIT,
 Copyright (c) 2024 jkCXf9X4): a compact dark panel grid, cyan accent, a streamed
@@ -32,9 +37,13 @@ browser ──HTTP + SSE──> ssp4sim_gui (FastAPI, 127.0.0.1)
 - **Swapping engines** means writing another `EngineBackend`. The result readers,
   HTTP API, and frontend do not change.
 
+The browser talks to the GUI's own `/api/*` and `/api/events` routes; the running
+server publishes that adapter-specific schema at `/api/docs`. External
+applications should use the [Daemon Interface](daemon-interface.md) instead.
+
 The daemon ships on `main` and is built by default; its protocol is
 newline-delimited JSON over an `AF_UNIX` stream (see
-[Control Daemon](usage.md#control-daemon)).
+[Daemon Interface](daemon-interface.md)).
 
 ## Install And Run
 
@@ -280,6 +289,9 @@ manifest. Use `simulation.working_dir` per run or a `[TIME]` token in
 `simulation.recording.csv.file`; otherwise each run overwrites
 `working_dir/result.csv` and clients must use the new `session_id` to tell the
 runs apart.
+
+The complete read-only contract for these files, including the SQLite schema and
+run identity rules, is in [Result Artifacts](result-artifacts.md).
 
 ## Security
 

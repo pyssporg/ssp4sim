@@ -64,7 +64,8 @@ sim_app /path/to/ssp4sim/resources/embrace/embrace.json
 ```
 
 Usage details are in [Usage](usage.md). The same tarball installs `ssp4simd`;
-its CLI and protocol are in [Control Daemon](usage.md#control-daemon).
+its CLI is in [Control Daemon](usage.md#control-daemon) and its protocol
+contract is in [Daemon Interface](daemon-interface.md).
 
 Runtime notes:
 

@@ -96,8 +96,10 @@ For structured per-layer documentation, see the [breakdown](docs/breakdown/) dir
 - [Documentation](docs/README.md): installation, usage, configuration, and development guides.
 - [Installation](docs/installation.md): release tarball and wheel consumption.
 - [Build from source](docs/build_from_source.md): local and container builds.
-- [Usage](docs/usage.md): CLI, Python API, runtime control, the control daemon, examples, and result artifacts.
+- [Usage](docs/usage.md): CLI, Python API, runtime control, and examples.
 - [GUI](docs/gui.md): separate local web control panel and result viewer.
+- [Daemon interface](docs/daemon-interface.md): external control channel, independent of the GUI.
+- [Result artifacts](docs/result-artifacts.md): core-owned CSV, SQLite, and future telemetry contract referenced by the daemon.
 - [Configuration](docs/configuration.md): JSON keys, defaults, and supported values.
 - [Testing](tests/README.md): C++ and Python test layout and commands.
 - [Development](docs/development.md): contributor workflow and repository conventions.

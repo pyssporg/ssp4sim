@@ -14,4 +14,8 @@ ssp4sim-gui --offline --results-dir ./wd          # view existing results
 ```
 
 See [docs/gui.md](../../../docs/gui.md) for architecture, live-data caveats,
-security, and tests.
+security, and tests. For external integration, use the daemon control channel in
+[docs/daemon-interface.md](../../../docs/daemon-interface.md) and the core-owned
+artifact contract in
+[docs/result-artifacts.md](../../../docs/result-artifacts.md); the GUI's HTTP/SSE
+routes are adapter-specific.

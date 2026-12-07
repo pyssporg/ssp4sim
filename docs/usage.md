@@ -92,22 +92,14 @@ per-simulation files is the correct choice because each simulation gets an
 independent file, enabling parallel writes without lock contention. Remote
 database output remains outside the current configuration surface.
 
+CSV, SQLite, and future telemetry are core-owned artifact kinds; their schemas
+and read rules are in [Result Artifacts](result-artifacts.md).
+
 ## SQLite Naming Convention
 
-When `simulation.recording.sqlite.file` is not set, the SQLite WAL sink
-auto-generates one database file per simulation run:
-
-- **Filename**: `{epoch_seconds}_{session_uuid}.sqlite`
-  - `epoch_seconds`: Unix epoch timestamp at database open time.
-  - `session_uuid`: RFC 4122 UUIDv4 generated once per `Simulator` lifetime.
-- **Table names**: `I{run_id}_{model}_{storage_name}`
-  - `run_id`: auto-incrementing counter persisted in the `ssp4sim_run_counter` table. Starts at 1 for fresh files, increments for appends to shared files.
-  - `model` and `storage_name`: sanitized alphanumeric components from the signal storage name.
-- **Example**: `1748739201_a1b2c3d4-e5f6-4789-abcd-ef0123456789.sqlite` containing tables like `I1_Consumer_output`, `I1_Aux_output`.
-
-When `sqlite.file` is set explicitly (shared-file mode), the run counter persists
-across runs: run 1 gets `I1_Consumer_output`, run 2 gets `I2_Consumer_output`, etc.
-The `ssp4sim_run_counter` table enables table discovery without a metadata side-table.
+SQLite file naming, the `ssp4sim_run_counter` table, table naming and
+sanitisation, column layout, and read-only rules are specified in
+[Result Artifacts](result-artifacts.md#sqlite-artifacts).
 
 ## Concurrent Execution and Local Database Safety
 
@@ -339,9 +331,8 @@ if (ssp4sim_simulator_core_create("./config.json", &core) == SSP4SIM_STATUS_OK) 
 ## Control Daemon
 
 `ssp4simd` is a local frontend that drives the simulation runtime
-(`Simulator`) directly over a Unix domain socket; external clients use the
-C and Python APIs. It is always built; see
-[Build From Source](build_from_source.md#control-daemon).
+(`Simulator`) over a Unix domain socket and records results. It is always built;
+see [Build From Source](build_from_source.md#control-daemon).
 
 ```bash
 ssp4simd --config ./resources/embrace/embrace.json --socket /tmp/ssp4sim.sock
@@ -352,186 +343,16 @@ ssp4simd --config ./resources/embrace/embrace.json --socket /tmp/ssp4sim.sock
 `-v`/`--version` are also available. The socket is created with mode `0600`, a
 stale socket path is replaced, a live server at the path refuses startup, and
 the socket is unlinked on clean shutdown and on SIGTERM/SIGINT. One
-single-threaded poll loop serves all clients.
+single-threaded poll loop serves all clients, with at most eight clients
+connected.
 
-The protocol is newline-delimited JSON (one object per line, maximum 1 MiB).
-Every request carries `"v":1`, an optional `id`, and a string `cmd`. A response
-echoes the request `id`; a `snapshot` event carries the `id` of the request that
-produced it, and other events carry none. Any connected client may issue
-commands; the daemon accepts at most eight clients.
-
-**Commands.**
-
-| `cmd` | Request fields | Success response |
-|---|---|---|
-| `start` | — | `ok:true` |
-| `pause` | optional `at` (seconds) | `ok:true` |
-| `resume` | — | `ok:true` |
-| `stop` | optional `at` (seconds) | `ok:true` |
-| `state` | — | `ok:true`, `state`, `sim_time` (seconds), `speed`, `session_id`, `artifacts` |
-| `set_speed` | `speed` (finite, `>= 0`), optional `at` (seconds) | `ok:true` |
-| `set_override` | `side` (`input` or `output`), `model`, `name`, `k`, `m` (finite), optional `at` (seconds) | `ok:true` |
-| `clear_override` | `side`, `model`, `name`, optional `at` (seconds) | `ok:true` |
-| `list_overrides` | — | `ok:true`, `overrides` (active `{side, model, name, k, m}` records sorted by side, model, name) |
-| `reset` | — | `ok:true`, `accepted:true`; completion arrives as a `lifecycle` event |
-| `snapshot` | `path` (non-empty string) | `ok:true`, `accepted:true`; completion arrives as a `snapshot` event |
-| `restore` | `path` (non-empty string), optional `start` (default `true`) | `ok:true`, `accepted:true`; completion arrives as a `lifecycle` event |
-| `shutdown` | — | `ok:true`, then the daemon exits |
-
-`at` and `sim_time` are seconds.
-A scheduled command activates at the first macro-step boundary at or after
-`at`. Override targets are validated against the initialized graph:
-`set_override`/`clear_override` return `unknown_variable` for an unknown model or
-variable, and `set_override` returns `unsupported_type` for a type it cannot
-scale. `list_overrides` is daemon-owned: it reports only overrides active at the
-current simulation time from the daemon's timeline, so a scheduled change
-appears only after its `at` is reached. `reset`, `restore`, terminal state, and
-`shutdown` discard the timeline.
-
-A response is `{"v":1,"id":<id>,"ok":true,...}` on success or
-`{"v":1,"id":<id>,"ok":false,"error":{"code":"...","message":"..."}}` on
-failure. Typical response error codes include `bad_json`, `bad_version`,
-`bad_request`, `bad_speed`, `bad_value`, `bad_state`, `unknown_variable`,
-`unsupported_type`, `unknown_command`, and `server_busy`. A lifecycle rebuild failure is reported in the `lifecycle` event
-with code `reset_failed` or `restore_failed`.
-
-**Events.** Events are pushed to every client; only `snapshot` events carry an `id`:
-
-| `event` | Fields | Meaning |
-|---|---|---|
-| `state` | `state`, `sim_time`, `speed`, `session_id`, `artifacts` | A lifecycle state change. |
-| `time` | `sim_time`, `speed` | Progress while running or paused, throttled to about 10 Hz. |
-| `done` | `result`, `sim_time`, `session_id`, `artifacts` | Terminal outcome; `result` is `completed`, `stopped`, or `failed`. |
-| `error` | `code`, `message` | A simulation failure, emitted before `done`. |
-| `snapshot` | `id` (the request id, omitted when absent), `ok`, `code`, `path`, and either `bytes` (checkpoint file size) on success or `error` | A snapshot completed or failed (running or paused). `code` is `ok` on success, otherwise `run_ended` or the failure code. |
-| `lifecycle` | `operation` (`reset` or `restore`), `ok`, and either `state` plus `sim_time` (seconds), or `code` plus `error` | A reset or restore finished. On failure `code` is `reset_failed` or `restore_failed` and the previous (stopped) session is kept. |
-
-`session_id` is a per-run UUID, stable from initialization through the terminal
-`done` event and different after `reset`. `artifacts` lists the files this run
-records, CSV first, as absolute paths:
-
-```json
-{"kind":"csv","path":"/abs/wd/embrace/result.csv","run_id":-1}
-```
-
-`kind` is `csv` or `sqlite`; `run_id` is the SQLite internal run id and `-1`
-for CSV. The fields are present in the `state` response and `state` event
-while the run is live, so a late client can open the active artifact without
-scanning or waiting for `done`. `time` events stay lean and carry no identity.
-
-`time` events are droppable: a slow client can miss them and may be
-disconnected. `state`, `done`, `error`, `snapshot`, and
-`lifecycle` events are not droppable.
-
-**`reset` and `shutdown`.** `reset` is asynchronous: it replies `accepted` and
-runs on a background thread. While that job runs, `state` is served from the
-`RunInfo` captured when the job began and `shutdown` still works, but every
-mutating command (including `snapshot`) returns `server_busy`. The background
-thread stops and joins any live run and calls the public `Simulator::reset()`;
-the poll thread emits the old run's terminal `state` and `done` before the fresh
-`initialized` state. `Simulator::reset()` replaces the session in place with a
-freshly built initialized one from
-the original parsed config, so no in-memory simulation state (FMUs, rings,
-resolver frontiers, time, or pending snapshot requests) survives. Configured output
-destinations are reused rather than deleted: CSV truncates when the new sink
-opens, and an explicitly configured SQLite database is retained with a new run
-id. Completion is reported by a `lifecycle` event with `operation:"reset"`.
-There is one active simulation per daemon. `shutdown` joins any lifecycle job,
-stops and waits for a live run, closes clients, unlinks the socket, and exits.
-
-**`snapshot` and `restore`.** `snapshot` requires
-`Running` or `Paused` and works identically in both states. The daemon owns an
-async snapshot worker and a request queue, so several requests may be queued;
-each one immediately replies `accepted`. The worker calls the blocking
-`Simulator::snapshot(path)`, which posts one `Snapshot` action through
-`ControlChannel`; the run loop consumes it at the next
-macro-step boundary. Success or failure always arrives as one `snapshot` event
-carrying the request `id` and a `code`. There are no snapshot progress events.
-A checkpoint is a version-4 `SSP4SNAP` container: a checksummed 28-byte header,
-a JSON manifest, and a payload made of self-serialized sections listed in the
-manifest (one per live FMU model plus one resolver-frontier section). The
-manifest carries the SSP content hash and `sim_time_ns`. The sections hold FMU
-state and resolver frontiers only, never the active override set, so a restored
-run starts without overrides. The checksum covers
-the manifest and payload as a whole. String-valued signal
-storage is carried inside the model sections with zeroed binary ranges; invalid
-UTF-8 or an embedded NUL is `unsupported`. A save
-writes a `<target>.part-<uuid>` temp sibling, fsyncs the temp file strictly,
-renames it atomically, and attempts a best-effort parent-directory fsync, so a
-partially written file never replaces a good checkpoint. A snapshot request still pending when a reset, restore, or shutdown tears down
-the run is settled as `run_ended`; to discard a
-completed checkpoint, delete the file manually.
-
-When `simulation.snapshot.directory` is set, `snapshot` and `restore` reject a
-`path` outside that directory with `bad_value`; paths are canonicalized first,
-so `..` and symlinks that resolve outside are rejected too. When the key is
-absent, any path is accepted.
-
-`restore` is asynchronous like `reset`: it replies `accepted`, stops and joins
-any live run on a background thread and calls the public
-`Simulator::restore(path, false)`, which replaces the session in place from the
-same config and loads the snapshot; the poll thread emits the old run's terminal
-`state` and `done` before the fresh state. It requires the same SSP
-(content hash); experiment timing (start, timestep, and end) comes from the live
-config. On completion the `lifecycle` event with `operation:"restore"` reports
-`ok:true` and the resulting `state`/`sim_time`, or `ok:false` with
-`restore_failed`. With `start:false` the new run is `Initialized` and remains
-stopped (`state` confirms it, and `start` works once the lifecycle event has
-cleared the busy state); with the default `start:true` the poll thread starts it
-once the fresh session is installed, keeping the prior run's speed (the pace is
-carried into the fresh control before start, not reapplied after). All FMUs in
-the SSP must declare `canGetAndSetFMUstate` and `canSerializeFMUstate`
-(all-or-nothing), or restore fails. Snapshot files are build/version specific
-and are not portable across FMU builds. When CSV recording is enabled, restore
-writes to a new segment named `<stem>.restored-<uuid><ext>` in the same
-directory, so the prior run's recorder output is preserved.
-
-Minimal client (responses and events are read from one persistent connection):
-
-```python
-import json
-import socket
-
-sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-sock.connect("/tmp/ssp4sim.sock")
-stream = sock.makefile("rw")
-
-def call(request):
-    stream.write(json.dumps({"v": 1, **request}) + "\n")
-    stream.flush()
-    while True:
-        message = json.loads(stream.readline())
-        if message.get("id") == request.get("id"):
-            return message
-        print("event", message)
-
-print(call({"id": 1, "cmd": "set_speed", "speed": 2.0}))
-print(call({"id": 2, "cmd": "start"}))
-while True:
-    message = json.loads(stream.readline())
-    print("event", message)
-    if message.get("event") == "done":
-        break
-call({"id": 3, "cmd": "shutdown"})
-```
-
-An illustrative session:
-
-```text
-$ ssp4simd --config ./resources/embrace/embrace.json --socket /tmp/ssp4sim.sock &
-$ python3 control_client.py
-{'v': 1, 'id': 1, 'ok': True}
-{'v': 1, 'id': 2, 'ok': True}
-event {'v': 1, 'event': 'state', 'state': 'running', 'sim_time': 0.0, 'speed': 2.0,
-       'session_id': 'b14ec63a-...', 'artifacts': [{'kind': 'csv', 'path': '/abs/wd/result.csv', 'run_id': -1}]}
-event {'v': 1, 'event': 'time', 'sim_time': 0.1, 'speed': 2.0}
-...
-event {'v': 1, 'event': 'done', 'result': 'completed', 'sim_time': 10.0,
-       'session_id': 'b14ec63a-...', 'artifacts': [{'kind': 'csv', 'path': '/abs/wd/result.csv', 'run_id': -1}]}
-```
+The daemon control protocol and the core result-artifact schema are the public
+interfaces for external applications. See [Daemon Interface](daemon-interface.md)
+for control and [Result Artifacts](result-artifacts.md) for the CSV, SQLite, and
+future telemetry contract. The in-process C, C++, and Python APIs are described
+above.
 
 ## Result Artifact Policy
-
 
 The result artifact policy and supporting tradeoffs are documented in the
 [result artifact strategy](breakdown/01-product/result-artifact-strategy.md)

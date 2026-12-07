@@ -24,6 +24,12 @@ from here.
 - Running the CLI and Python API: [`docs/usage.md`](docs/usage.md)
 - Separate local web GUI (control daemon + result files):
   [`docs/gui.md`](docs/gui.md)
+- Daemon public control interface for external applications (NDJSON over
+  `AF_UNIX`, independent of the GUI):
+  [`docs/daemon-interface.md`](docs/daemon-interface.md)
+- Core-owned result artifacts (CSV, SQLite, future telemetry) and the reader
+  contract referenced by the daemon:
+  [`docs/result-artifacts.md`](docs/result-artifacts.md)
 - Local build commands: [`docs/build_from_source.md`](docs/build_from_source.md)
 - Development workflows, repository layout, coding style, dependencies, generated
   data, and contribution conventions: [`docs/development.md`](docs/development.md)
