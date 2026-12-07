@@ -37,7 +37,7 @@ jobs:
       - name: Verify Python API and daemon artifacts exist
         run: |
           ./resources/containers/run_ubuntu22_gcc13_container.sh -- \
-            ls -l build_cont/src/public/python_api/pyssp4sim build_cont/src/public/ssp4sim_server/ssp4simd
+            ls -l build_cont/src/public/pyssp4sim/pyssp4sim build_cont/src/public/ssp4sim_server/ssp4simd
 
       - name: Run tests
         run: |

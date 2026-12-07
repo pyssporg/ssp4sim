@@ -12,9 +12,8 @@ authors = [{ name = "Erik Rosenlund" }]
 [project.scripts]
 pyssp4sim = "pyssp4sim.cli:main"
 
-[tool.setuptools]
-packages = ["pyssp4sim"]
-include-package-data = true
+[tool.setuptools.packages.find]
+include = ["pyssp4sim*"]
 
 [tool.setuptools.package-data]
 # Include the compiled extension in the package

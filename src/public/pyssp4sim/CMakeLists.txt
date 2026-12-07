@@ -55,13 +55,13 @@ add_custom_command(
     COMMAND ${CMAKE_COMMAND} -E rm -rf ${PY_SSP4SIM_PKG_DIR}
     COMMAND ${CMAKE_COMMAND} -E make_directory ${PY_SSP4SIM_PKG_DIR}
     COMMAND ${CMAKE_COMMAND} -E copy
-            ${CMAKE_CURRENT_SOURCE_DIR}/__init__.py
+            ${CMAKE_CURRENT_SOURCE_DIR}/pyssp4sim/__init__.py
             ${PY_SSP4SIM_PKG_DIR}/__init__.py
     COMMAND ${CMAKE_COMMAND} -E copy
-            ${CMAKE_CURRENT_SOURCE_DIR}/cli.py
+            ${CMAKE_CURRENT_SOURCE_DIR}/pyssp4sim/cli.py
             ${PY_SSP4SIM_PKG_DIR}/cli.py
     COMMAND ${CMAKE_COMMAND} -E copy
-            ${CMAKE_CURRENT_SOURCE_DIR}/__main__.py
+            ${CMAKE_CURRENT_SOURCE_DIR}/pyssp4sim/__main__.py
             ${PY_SSP4SIM_PKG_DIR}/__main__.py
     COMMAND ${CMAKE_COMMAND} -E copy
             $<TARGET_FILE:py_ssp4sim>
@@ -76,9 +76,9 @@ install(
 )
 
 install(
-  FILES ${CMAKE_CURRENT_SOURCE_DIR}/__init__.py
-        ${CMAKE_CURRENT_SOURCE_DIR}/cli.py
-        ${CMAKE_CURRENT_SOURCE_DIR}/__main__.py
+  FILES ${CMAKE_CURRENT_SOURCE_DIR}/pyssp4sim/__init__.py
+        ${CMAKE_CURRENT_SOURCE_DIR}/pyssp4sim/cli.py
+        ${CMAKE_CURRENT_SOURCE_DIR}/pyssp4sim/__main__.py
   DESTINATION python/pyssp4sim
 )
 

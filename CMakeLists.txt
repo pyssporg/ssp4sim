@@ -75,7 +75,7 @@ add_subdirectory(src/public/ssp4sim_app)
 # It is POSIX-only (AF_UNIX), matching the Linux release target.
 add_subdirectory(src/public/ssp4sim_server)
 if(SSP4SIM_BUILD_PYTHON_API)
-  add_subdirectory(src/public/python_api)
+  add_subdirectory(src/public/pyssp4sim)
 endif()
 
 # Tests

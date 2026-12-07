@@ -54,7 +54,7 @@ Install rules are defined in:
 - [`src/lib/CMakeLists.txt`](../src/lib/CMakeLists.txt)
 - [`src/public/ssp4sim_app/CMakeLists.txt`](../src/public/ssp4sim_app/CMakeLists.txt)
 - [`src/public/ssp4sim_server/CMakeLists.txt`](../src/public/ssp4sim_server/CMakeLists.txt)
-- [`src/public/python_api/CMakeLists.txt`](../src/public/python_api/CMakeLists.txt)
+- [`src/public/pyssp4sim/CMakeLists.txt`](../src/public/pyssp4sim/CMakeLists.txt)
 
 ## Stage 4: Package artifacts
 

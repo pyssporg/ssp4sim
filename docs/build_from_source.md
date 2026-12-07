@@ -191,13 +191,13 @@ The CLI, NDJSON protocol, and client example are in
 
 Use the same Python version for CMake and `pip`. The Python API requires a
 Release build. The package version is the static `version` in
-`src/public/python_api/pyproject.toml` (currently `0.4.1`; it is not derived from
+`src/public/pyssp4sim/pyproject.toml` (currently `0.4.1`; it is not derived from
 Git tags), and the native module targets the CPython Limited API
 (`Py_LIMITED_API=0x03090000`) to produce an `abi3` extension.
 
 The Python package does not exist at the repository root; CMake generates it
-under `build/src/public/python_api`. `requirements.txt` ends with
-`-e build/src/public/python_api/`, so build before installing requirements, or
+under `build/src/public/pyssp4sim`. `requirements.txt` ends with
+`-e build/src/public/pyssp4sim/`, so build before installing requirements, or
 install the runtime/test dependencies and the built package separately:
 
 ```bash
@@ -210,7 +210,7 @@ cmake --build build
 pip install -r ./requirements.txt   # numpy, pandas, matplotlib, pytest, and this package
 # Or separately:
 # pip install numpy pandas matplotlib pytest
-# pip install -e ./build/src/public/python_api
+# pip install -e ./build/src/public/pyssp4sim
 ```
 
 Run Python tests after the Python API has been built:
@@ -249,7 +249,7 @@ entry point, use a version script instead:
 Verify after a build that the static runtime's state is no longer exported:
 
 ```bash
-nm -D --defined-only build/src/public/python_api/py_ssp4sim.abi3.so \
+nm -D --defined-only build/src/public/pyssp4sim/py_ssp4sim.abi3.so \
   | grep -E ' (__cxa_|_Unwind_|_Znwm|_ZdlPv|_ZGVNSt)'
 # expected: no output
 ```

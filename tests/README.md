@@ -193,7 +193,7 @@ aborts are pinned by the Python test. See
 `resources/reference_ssp/models/ssp/signal_init_loop_guard/FIXTURE.md` and
 [`docs/configuration.md`](../docs/configuration.md#simulationinitialization).
 
-The Python tests import `pyssp4sim` from `build/src/public/python_api` when that
+The Python tests import `pyssp4sim` from `build/src/public/pyssp4sim` when that
 build artifact exists. This prevents high-level tests from accidentally passing
 against an unrelated installed wheel.
 
